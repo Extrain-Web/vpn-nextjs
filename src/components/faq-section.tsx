@@ -2,44 +2,21 @@
 
 import React, { useState } from "react";
 import { ChevronDown, HelpCircle, MessageCircle, Send, ShieldCheck } from "lucide-react";
+import { useSite } from "@/context/site-context";
 
 export default function FAQSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
+  const { content, settings } = useSite();
+  const faqs = content.faqs;
 
-  const faqs = [
-    {
-      question: "How fast is the delivery after payment?",
-      answer:
-        "Delivery is instant and automated. As soon as your order is confirmed, your VPN login credentials, activation key, or proxy access will be delivered directly to your screen and order history 24/7.",
-    },
-    {
-      question: "What does the 1-Hour Replacement Warranty cover?",
-      answer:
-        "All our verified accounts and VPN licenses come with a 1-hour replacement policy. If your credentials fail to log in on your first attempt, message our support within 1 hour for an instant replacement.",
-    },
-    {
-      question: "Can I change the password or email of the account?",
-      answer:
-        "No. You must not attempt to change the password, email, or security settings of the provided account. Doing so will immediately terminate the warranty.",
-    },
-    {
-      question: "Which devices are supported?",
-      answer:
-        "We offer packages for Android, iOS, Windows, Mac, and Linux. Check the device limit mentioned in the title of each product (e.g. 1 Phone device or 1 PC device).",
-    },
-    {
-      question: "How can I contact customer support if I face any issue?",
-      answer:
-        "You can reach our active support desk directly via WhatsApp or join our official Telegram channel. Our support team is online 24/7 to assist you.",
-    },
-  ];
+  if (!faqs.length) return null;
 
   return (
     <section className="w-full py-16 sm:py-24 bg-slate-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          
+
           {/* LEFT COLUMN: FAQ HEADER & SUPPORT BOX */}
           <div className="lg:col-span-5 space-y-6">
             <div className="space-y-3">
@@ -70,7 +47,7 @@ export default function FAQSection() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <a
-                  href="https://wa.me"
+                  href={settings.whatsappLink}
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs"
@@ -79,7 +56,7 @@ export default function FAQSection() {
                   <span>WhatsApp Chat</span>
                 </a>
                 <a
-                  href="https://t.me"
+                  href={settings.telegramChannel}
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors shadow-2xs"
@@ -113,7 +90,7 @@ export default function FAQSection() {
                   </button>
 
                   {isOpen && (
-                    <div className="px-5 pb-5 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3 animate-in fade-in duration-150">
+                    <div className="px-5 pb-5 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3 animate-in fade-in duration-150 whitespace-pre-line">
                       {faq.answer}
                     </div>
                   )}

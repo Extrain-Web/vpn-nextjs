@@ -12,44 +12,40 @@ import {
   CheckCircle2,
   Clock,
   Users,
+  AlertCircle,
 } from "lucide-react";
+import { useSite } from "@/context/site-context";
+import { useAuth } from "@/context/auth-context";
+import { api, errorMessage } from "@/lib/api-client";
 
 export default function ContactPage() {
+  const { settings } = useSite();
+  const { user } = useAuth();
+  const warranty = `${settings.warrantyDurationHours}-Hour`;
   const [formSubmitted, setFormSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    handle: "",
+    name: user?.name ?? "",
+    email: user?.email ?? "",
+    handle: user?.phone ?? "",
     orderId: "",
-    subject: "1-Hour Replacement Guarantee Request",
+    subject: `${settings.warrantyDurationHours}-Hour Replacement Guarantee Request`,
     message: "",
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    const newQuery = {
-      id: `QRY-${Math.floor(1000 + Math.random() * 9000)}`,
-      name: formData.name,
-      email: formData.email,
-      handle: formData.handle || "N/A",
-      orderId: formData.orderId || "N/A",
-      subject: formData.subject,
-      message: formData.message,
-      timestamp: "Just now",
-      status: "Unread",
-    };
-
-    if (typeof window !== "undefined") {
-      try {
-        const existing = JSON.parse(localStorage.getItem("contact_queries") || "[]");
-        localStorage.setItem("contact_queries", JSON.stringify([newQuery, ...existing]));
-      } catch (err) {
-        console.error(err);
-      }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await api("/api/contact", { body: formData });
+      setFormSubmitted(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
     }
-
-    setFormSubmitted(true);
   };
 
   const contactChannels = [
@@ -58,7 +54,7 @@ export default function ContactPage() {
       desc: "Fastest response for order issues, replacements, and quick questions.",
       icon: MessageCircle,
       action: "Chat on WhatsApp",
-      href: "https://wa.me",
+      href: settings.whatsappLink,
       badge: "Fastest Response (< 10m)",
       color: "bg-emerald-50 text-emerald-600 border-emerald-200",
       btnColor: "bg-emerald-600 hover:bg-emerald-700 text-white",
@@ -68,31 +64,39 @@ export default function ContactPage() {
       desc: "Daily stock restock alerts, special discounts, and verified notifications.",
       icon: Send,
       action: "Join Telegram Channel",
-      href: "https://t.me",
+      href: settings.telegramChannel,
       badge: "Daily Updates",
       color: "bg-blue-50 text-blue-600 border-blue-200",
       btnColor: "bg-blue-600 hover:bg-blue-700 text-white",
     },
-    {
-      title: "Telegram Community Group",
-      desc: "Connect with thousands of fellow users, ask questions, and share setups.",
-      icon: Users,
-      action: "Join Discussion Group",
-      href: "https://t.me",
-      badge: "Community",
-      color: "bg-purple-50 text-purple-600 border-purple-200",
-      btnColor: "bg-purple-600 hover:bg-purple-700 text-white",
-    },
-    {
-      title: "Official Email Support",
-      desc: "Send detailed inquiries, partnership requests, or bulk wholesale orders.",
-      icon: Mail,
-      action: "support@nexvpn.store",
-      href: "mailto:support@nexvpn.store",
-      badge: "Official Inquiries",
-      color: "bg-slate-100 text-slate-700 border-slate-200",
-      btnColor: "bg-slate-900 hover:bg-slate-800 text-white",
-    },
+    ...(settings.telegramGroup
+      ? [
+          {
+            title: "Telegram Community Group",
+            desc: "Connect with thousands of fellow users, ask questions, and share setups.",
+            icon: Users,
+            action: "Join Discussion Group",
+            href: settings.telegramGroup,
+            badge: "Community",
+            color: "bg-purple-50 text-purple-600 border-purple-200",
+            btnColor: "bg-purple-600 hover:bg-purple-700 text-white",
+          },
+        ]
+      : []),
+    ...(settings.supportEmail
+      ? [
+          {
+            title: "Official Email Support",
+            desc: "Send detailed inquiries, partnership requests, or bulk wholesale orders.",
+            icon: Mail,
+            action: settings.supportEmail,
+            href: `mailto:${settings.supportEmail}`,
+            badge: "Official Inquiries",
+            color: "bg-slate-100 text-slate-700 border-slate-200",
+            btnColor: "bg-slate-900 hover:bg-slate-800 text-white",
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -196,7 +200,10 @@ export default function ContactPage() {
                     Thank you, {formData.name || "Customer"}. Our active support agent will review your ticket and reply within 15 minutes.
                   </p>
                   <button
-                    onClick={() => setFormSubmitted(false)}
+                    onClick={() => {
+                      setFormSubmitted(false);
+                      setFormData((f) => ({ ...f, orderId: "", message: "" }));
+                    }}
                     className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors"
                   >
                     Send Another Inquiry
@@ -204,6 +211,12 @@ export default function ContactPage() {
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
+                  {error && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{error}</span>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -271,7 +284,7 @@ export default function ContactPage() {
                       onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white text-sm text-slate-900 focus:outline-none transition-all"
                     >
-                      <option>1-Hour Replacement Guarantee Request</option>
+                      <option>{warranty} Replacement Guarantee Request</option>
                       <option>VPN Connection & Login Help</option>
                       <option>Wallet Balance Deposit Question</option>
                       <option>Bulk Order / Reseller Wholesale</option>
@@ -295,9 +308,10 @@ export default function ContactPage() {
 
                   <button
                     type="submit"
-                    className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all"
+                    disabled={submitting}
+                    className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all disabled:opacity-60"
                   >
-                    Submit Support Ticket
+                    {submitting ? "Sending..." : "Submit Support Ticket"}
                   </button>
                 </form>
               )}
@@ -315,12 +329,13 @@ export default function ContactPage() {
                     <h4 className="text-base font-bold text-slate-900">
                       Replacement Guarantee
                     </h4>
-                    <p className="text-xs text-slate-500">Fast 1-hour resolution policy</p>
+                    <p className="text-xs text-slate-500">Fast {warranty.toLowerCase()} resolution policy</p>
                   </div>
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  If an account or proxy fails to authenticate upon delivery, provide your order number and screenshot to our WhatsApp or Telegram within 1 hour. We issue replacements immediately with zero bureaucracy.
+                  {settings.warrantyPolicyText ||
+                    `If an account or proxy fails to authenticate upon delivery, provide your order number and screenshot to our WhatsApp or Telegram within ${settings.warrantyDurationHours} hour(s). We issue replacements immediately with zero bureaucracy.`}
                 </p>
 
                 <div className="space-y-2.5 pt-2 border-t border-slate-100">

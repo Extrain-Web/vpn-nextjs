@@ -5,29 +5,28 @@ import Link from "next/link";
 import Footer from "@/components/footer";
 import {
   ShieldCheck,
-  Zap,
   Lock,
   Globe2,
   CheckCircle2,
   ChevronRight,
-  Server,
   ArrowRight,
   Wifi,
-  Users,
   Check,
   X,
-  Sparkles,
 } from "lucide-react";
+import { useSite } from "@/context/site-context";
+import { siteIcon } from "@/components/site-icons";
+
+const STAT_COLORS = [
+  "text-blue-600 bg-blue-50",
+  "text-emerald-600 bg-emerald-50",
+  "text-purple-600 bg-purple-50",
+  "text-amber-600 bg-amber-50",
+];
 
 export default function AboutPage() {
-  const globalLocations = [
-    { country: "United States", code: "US", flag: "🇺🇸", ping: "18ms", status: "Optimal" },
-    { country: "Singapore", code: "SG", flag: "🇸🇬", ping: "12ms", status: "Optimal" },
-    { country: "Germany", code: "DE", flag: "🇩🇪", ping: "22ms", status: "Optimal" },
-    { country: "United Kingdom", code: "UK", flag: "🇬🇧", ping: "20ms", status: "Optimal" },
-    { country: "Japan", code: "JP", flag: "🇯🇵", ping: "28ms", status: "Optimal" },
-    { country: "Canada", code: "CA", flag: "🇨🇦", ping: "24ms", status: "Optimal" },
-  ];
+  const { content, settings } = useSite();
+  const globalLocations = content.aboutLocations;
 
   return (
     <div className="w-full min-h-screen bg-slate-50 flex flex-col justify-between">
@@ -61,7 +60,7 @@ export default function AboutPage() {
                 </h1>
 
                 <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
-                  NexVPN is an automated digital inventory provider delivering verified high-speed VPN licenses, private residential proxies, and aged digital assets with instant on-screen credentials.
+                  {content.aboutIntro}
                 </p>
 
                 {/* QUICK TRUST HIGHLIGHT CHIPS */}
@@ -76,7 +75,7 @@ export default function AboutPage() {
                   </div>
                   <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>1-Hour Warranty</span>
+                    <span>{settings.warrantyDurationHours}-Hour Warranty</span>
                   </div>
                 </div>
 
@@ -121,12 +120,7 @@ export default function AboutPage() {
 
                   {/* LIVE PING METRICS LIST */}
                   <div className="space-y-2.5">
-                    {[
-                      { flag: "🇺🇸", city: "New York, USA", ping: "18ms", load: "12%" },
-                      { flag: "🇸🇬", city: "Singapore Central", ping: "12ms", load: "18%" },
-                      { flag: "🇩🇪", city: "Frankfurt, Germany", ping: "22ms", load: "9%" },
-                      { flag: "🇬🇧", city: "London, UK", ping: "20ms", load: "15%" },
-                    ].map((srv, idx) => (
+                    {content.aboutServers.map((srv, idx) => (
                       <div
                         key={idx}
                         className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 text-xs transition-colors"
@@ -137,7 +131,7 @@ export default function AboutPage() {
                         </div>
                         <div className="flex items-center gap-3">
                           <span className="text-[11px] font-bold text-emerald-400">{srv.ping}</span>
-                          <span className="text-[10px] text-slate-400 font-mono">Load {srv.load}</span>
+                          {srv.load && <span className="text-[10px] text-slate-400 font-mono">Load {srv.load}</span>}
                         </div>
                       </div>
                     ))}
@@ -163,19 +157,15 @@ export default function AboutPage() {
         {/* 2. STATS BAR (BALANCED & CLEAN) */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            {[
-              { value: "50+", label: "Global Server Nodes", icon: Server, color: "text-blue-600 bg-blue-50" },
-              { value: "99.9%", label: "Uptime SLA", icon: ShieldCheck, color: "text-emerald-600 bg-emerald-50" },
-              { value: "10k+", label: "Delivered Orders", icon: Users, color: "text-purple-600 bg-purple-50" },
-              { value: "Instant", label: "24/7 Automated Dispatch", icon: Zap, color: "text-amber-600 bg-amber-50" },
-            ].map((st, idx) => {
-              const Icon = st.icon;
+            {content.aboutStats.map((st, idx) => {
+              const Icon = siteIcon(st.icon);
+              const color = STAT_COLORS[idx % STAT_COLORS.length];
               return (
                 <div
                   key={idx}
                   className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-2xl shadow-xs flex items-center gap-4"
                 >
-                  <div className={`w-12 h-12 rounded-2xl ${st.color} flex items-center justify-center shrink-0`}>
+                  <div className={`w-12 h-12 rounded-2xl ${color} flex items-center justify-center shrink-0`}>
                     <Icon className="w-6 h-6" />
                   </div>
                   <div>
@@ -206,7 +196,7 @@ export default function AboutPage() {
 
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 self-start sm:self-auto">
                 <Globe2 className="w-4 h-4 text-blue-600" />
-                <span>50+ Regions Covered</span>
+                <span>{globalLocations.length} Regions Listed</span>
               </div>
             </div>
 
@@ -240,7 +230,7 @@ export default function AboutPage() {
               Account Usage Best Practices
             </h2>
             <p className="text-xs sm:text-sm text-slate-500">
-              Simple guidelines to keep your account safe and guarantee your 1-hour replacement warranty.
+              Simple guidelines to keep your account safe and guarantee your {settings.warrantyDurationHours}-hour replacement warranty.
             </p>
           </div>
 
@@ -255,18 +245,12 @@ export default function AboutPage() {
                 <h3 className="text-lg font-bold text-slate-900">Recommended Steps (Do This)</h3>
               </div>
               <ul className="space-y-3 text-xs sm:text-sm text-slate-600">
-                <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>Connect to the recommended VPN country (e.g. USA or Japan) before opening accounts.</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>Test your login credentials immediately upon order delivery.</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>Contact Telegram or WhatsApp support within 1 hour if you encounter any initial issue.</span>
-                </li>
+                {content.aboutDos.map((text, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <span>{text}</span>
+                  </li>
+                ))}
               </ul>
             </div>
 
@@ -279,18 +263,12 @@ export default function AboutPage() {
                 <h3 className="text-lg font-bold text-slate-900">Prohibited Actions (Do Not)</h3>
               </div>
               <ul className="space-y-3 text-xs sm:text-sm text-slate-600">
-                <li className="flex items-start gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5">✕</span>
-                  <span>Do NOT attempt to change the password, email, or security passkeys of the account.</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5">✕</span>
-                  <span>Do NOT share credentials across multiple unauthorized devices beyond the limit.</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5">✕</span>
-                  <span>Do NOT delay reporting login issues past the 1-hour replacement window.</span>
-                </li>
+                {content.aboutDonts.map((text, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <span className="w-4 h-4 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5">✕</span>
+                    <span>{text}</span>
+                  </li>
+                ))}
               </ul>
             </div>
 

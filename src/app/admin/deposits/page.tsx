@@ -1,118 +1,64 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
+import React, { useState } from "react";
 import {
   CreditCard,
-  Search,
   CheckCircle2,
   XCircle,
   Clock,
-  ExternalLink,
-  ShieldCheck,
-  DollarSign,
   AlertTriangle,
+  AlertCircle,
+  Copy,
 } from "lucide-react";
-
-interface DepositRequest {
-  id: string;
-  customerEmail: string;
-  method: "USDT (TRC-20)" | "Bitcoin (BTC)" | "Direct Bank Transfer";
-  amountNGN: number;
-  amountUSD: number;
-  txHash: string;
-  status: "Pending" | "Approved" | "Rejected";
-  timestamp: string;
-}
+import { useApi } from "@/hooks/use-api";
+import { api, errorMessage } from "@/lib/api-client";
+import { timeAgo } from "@/lib/format";
+import type { Deposit } from "@/lib/types";
 
 export default function AdminDepositsPage() {
-  const [deposits, setDeposits] = useState<DepositRequest[]>([
-    {
-      id: "DEP-7719",
-      customerEmail: "tobi.crypto@gmail.com",
-      method: "USDT (TRC-20)",
-      amountNGN: 15500,
-      amountUSD: 10.0,
-      txHash: "4c7a6f8b9e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b",
-      status: "Pending",
-      timestamp: "12 minutes ago",
-    },
-    {
-      id: "DEP-7718",
-      customerEmail: "emeka.fx@yahoo.com",
-      method: "Direct Bank Transfer",
-      amountNGN: 31000,
-      amountUSD: 20.0,
-      txHash: "REF-NIP-99812-GTB",
-      status: "Pending",
-      timestamp: "35 minutes ago",
-    },
-    {
-      id: "DEP-7717",
-      customerEmail: "john_dev21@yahoo.com",
-      method: "USDT (TRC-20)",
-      amountNGN: 7750,
-      amountUSD: 5.0,
-      txHash: "9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b",
-      status: "Approved",
-      timestamp: "3 hours ago",
-    },
-    {
-      id: "DEP-7716",
-      customerEmail: "unknown_user@proton.me",
-      method: "Bitcoin (BTC)",
-      amountNGN: 15500,
-      amountUSD: 10.0,
-      txHash: "INVALID-TX-TEST",
-      status: "Rejected",
-      timestamp: "1 day ago",
-    },
-  ]);
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_deposits");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setDeposits(parsed);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+  const { data, setData, loading, error } = useApi<{ deposits: Deposit[] }>("/api/admin/deposits");
+  const deposits = data?.deposits ?? [];
 
   const [activeTab, setActiveTab] = useState<"ALL" | "Pending" | "Approved" | "Rejected">("ALL");
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  const showFeedback = (msg: string) => {
-    setFeedback(msg);
-    setTimeout(() => setFeedback(null), 3000);
+  const showFeedback = (text: string, kind: "ok" | "error" = "ok") => {
+    setFeedback({ kind, text });
+    setTimeout(() => setFeedback(null), 3500);
   };
 
-  const handleApprove = (id: string, email: string, amountNGN: number) => {
-    const updated = deposits.map((d) => (d.id === id ? { ...d, status: "Approved" as const } : d));
-    setDeposits(updated);
+  const review = async (id: string, action: "approve" | "reject", note?: string) => {
+    setBusyId(id);
     try {
-      localStorage.setItem("admin_deposits", JSON.stringify(updated));
-      const currentBal = parseFloat(localStorage.getItem("user_wallet_balance") || "25000");
-      localStorage.setItem("user_wallet_balance", (currentBal + amountNGN).toString());
-    } catch (e) {
-      console.error(e);
+      const res = await api<{ deposit: Deposit }>(`/api/admin/deposits/${id}`, { body: { action, note } });
+      setData({ deposits: deposits.map((d) => (d.id === id ? res.deposit : d)) });
+      return res.deposit;
+    } finally {
+      setBusyId(null);
     }
-    showFeedback(`Approved deposit ${id}! Credited ₦${amountNGN.toLocaleString()} to ${email}.`);
   };
 
-  const handleReject = (id: string) => {
-    const updated = deposits.map((d) => (d.id === id ? { ...d, status: "Rejected" as const } : d));
-    setDeposits(updated);
+  const handleApprove = async (id: string, email: string, amountNGN: number) => {
+    if (!confirm(`Approve ${id} and credit ₦${amountNGN.toLocaleString()} to ${email}?\n\nOnly approve after confirming the payment arrived.`)) return;
     try {
-      localStorage.setItem("admin_deposits", JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
+      await review(id, "approve");
+      showFeedback(`Approved deposit ${id}! Credited ₦${amountNGN.toLocaleString()} to ${email}.`);
+    } catch (err) {
+      showFeedback(errorMessage(err), "error");
     }
-    showFeedback(`Deposit ${id} has been rejected.`);
+  };
+
+  const handleReject = async (id: string) => {
+    const note = prompt("Reason for rejection (shown to the customer, optional):", "Payment not found");
+    if (note === null) return;
+    try {
+      await review(id, "reject", note);
+      showFeedback(`Deposit ${id} has been rejected.`);
+    } catch (err) {
+      showFeedback(errorMessage(err), "error");
+    }
   };
 
   const filteredDeposits = deposits.filter((d) => {
@@ -150,14 +96,26 @@ export default function AdminDepositsPage() {
 
       {/* FEEDBACK TOAST */}
       {feedback && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-between text-xs sm:text-sm font-bold animate-in fade-in duration-150">
+        <div
+          className={`p-4 rounded-2xl border flex items-center justify-between text-xs sm:text-sm font-bold animate-in fade-in duration-150 ${
+            feedback.kind === "ok"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-rose-50 border-rose-200 text-rose-800"
+          }`}
+        >
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-            <span>{feedback}</span>
+            {feedback.kind === "ok" ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            ) : (
+              <AlertCircle className="w-5 h-5 text-rose-600" />
+            )}
+            <span>{feedback.text}</span>
           </div>
-          <span className="text-xs text-emerald-600 font-semibold">Done</span>
+          <span className="text-xs font-semibold">{feedback.kind === "ok" ? "Done" : "Error"}</span>
         </div>
       )}
+
+      {error && <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>}
 
       {/* 2. TABS */}
       <div className="flex items-center gap-2 p-1.5 bg-white border border-slate-200 rounded-2xl w-fit shadow-2xs">
@@ -191,6 +149,16 @@ export default function AdminDepositsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
+              {loading && !data && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-slate-400">Loading deposits...</td>
+                </tr>
+              )}
+              {data && filteredDeposits.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-slate-500">No deposits in this tab.</td>
+                </tr>
+              )}
               {filteredDeposits.map((dep) => (
                 <tr key={dep.id} className="hover:bg-slate-50/60 transition-colors">
                   {/* ID & TIME */}
@@ -198,7 +166,7 @@ export default function AdminDepositsPage() {
                     <div className="font-mono font-bold text-slate-900">{dep.id}</div>
                     <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5">
                       <Clock className="w-3 h-3" />
-                      <span>{dep.timestamp}</span>
+                      <span>{timeAgo(dep.createdAt)}</span>
                     </div>
                   </td>
 
@@ -211,9 +179,19 @@ export default function AdminDepositsPage() {
                   {/* METHOD & TX HASH */}
                   <td className="py-4 px-4 max-w-xs">
                     <div className="font-bold text-slate-800">{dep.method}</div>
-                    <div className="text-[11px] text-blue-600 font-mono truncate hover:text-blue-800">
-                      Tx: {dep.txHash}
-                    </div>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(dep.txHash);
+                        setCopied(dep.id);
+                        setTimeout(() => setCopied(null), 1500);
+                      }}
+                      className="flex items-center gap-1 max-w-full text-[11px] text-blue-600 font-mono hover:text-blue-800 text-left"
+                      title="Copy transaction hash"
+                    >
+                      <span className="truncate">Tx: {dep.txHash}</span>
+                      {copied === dep.id ? <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-600" /> : <Copy className="w-3 h-3 shrink-0" />}
+                    </button>
+                    {dep.adminNote && <div className="text-[10px] text-slate-400 truncate">Note: {dep.adminNote}</div>}
                   </td>
 
                   {/* AMOUNT */}
@@ -254,19 +232,23 @@ export default function AdminDepositsPage() {
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => handleApprove(dep.id, dep.customerEmail, dep.amountNGN)}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors"
+                          disabled={busyId === dep.id}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors disabled:opacity-50"
                         >
                           Approve
                         </button>
                         <button
                           onClick={() => handleReject(dep.id)}
-                          className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold text-xs transition-colors"
+                          disabled={busyId === dep.id}
+                          className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold text-xs transition-colors disabled:opacity-50"
                         >
                           Reject
                         </button>
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-400 font-medium">Completed</span>
+                      <span className="text-xs text-slate-400 font-medium">
+                        {dep.reviewedAt ? `Reviewed ${timeAgo(dep.reviewedAt)}` : "Completed"}
+                      </span>
                     )}
                   </td>
                 </tr>

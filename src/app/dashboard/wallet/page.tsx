@@ -1,128 +1,54 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/context/currency-context";
+import { useAuth } from "@/context/auth-context";
+import { useSite } from "@/context/site-context";
+import { useApi } from "@/hooks/use-api";
+import { api, errorMessage } from "@/lib/api-client";
+import { timeAgo } from "@/lib/format";
+import type { Deposit, DepositMethod } from "@/lib/types";
 import {
   Wallet,
-  ArrowUpRight,
-  ArrowDownLeft,
   Copy,
   CheckCircle2,
   Clock,
-  ShieldCheck,
   AlertCircle,
-  ExternalLink,
   ChevronRight,
   DollarSign,
-  QrCode,
   Building2,
-  RefreshCw,
   PlusCircle,
   Send,
   ShoppingBag,
 } from "lucide-react";
 
-interface DepositItem {
-  id: string;
-  customerEmail: string;
-  method: "USDT (TRC-20)" | "Bitcoin (BTC)" | "Direct Bank Transfer";
-  amountNGN: number;
-  amountUSD: number;
-  txHash: string;
-  status: "Pending" | "Approved" | "Rejected";
-  timestamp: string;
-}
-
 export default function CustomerDashboardWalletPage() {
-  const { formatPrice, formatSecondary, currency } = useCurrency();
-  const [balanceNGN, setBalanceNGN] = useState<number>(25000);
+  const { formatPrice, formatSecondary, currency, usdRate } = useCurrency();
+  const { user, setBalance } = useAuth();
+  const { settings } = useSite();
+  const balanceNGN = user?.balanceNGN ?? 0;
+  const { data, setData, loading } = useApi<{ deposits: Deposit[] }>("/api/account/deposits");
+  const deposits = data?.deposits ?? [];
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [selectedMethod, setSelectedMethod] = useState<
-    "USDT (TRC-20)" | "Bitcoin (BTC)" | "Direct Bank Transfer"
-  >("USDT (TRC-20)");
-  const [depositAmountNGN, setDepositAmountNGN] = useState<number>(15500);
+  const [selectedMethod, setSelectedMethod] = useState<DepositMethod>("USDT (TRC-20)");
+  const [depositAmountNGN, setDepositAmountNGN] = useState<number>(Math.max(15500, settings.minDepositNGN));
   const [txHash, setTxHash] = useState<string>("");
-  const [customerEmail, setCustomerEmail] = useState<string>("user@example.com");
+  const [customerEmail, setCustomerEmail] = useState<string>(user?.email ?? "");
   const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
-  const [deposits, setDeposits] = useState<DepositItem[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const USD_RATE = 1550; // 1 USD = 1,550 NGN
+  const USD_RATE = usdRate; // 1 USD = X NGN (Admin → Website Settings)
 
-  // Wallet and deposit configurations
-  const [cryptoWallets, setCryptoWallets] = useState({
-    usdtTrc20: "TQn9Y2khEsL7w1ChVMfHN5MeSTow5KaxnSE",
-    btcAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
-    bankName: "Guaranty Trust Bank (GTBank)",
-    accountNumber: "0123456789",
-    accountName: "NexVPN Enterprise Ltd",
-  });
-
-  useEffect(() => {
-    try {
-      const savedBalance = localStorage.getItem("user_wallet_balance");
-      if (savedBalance !== null) {
-        setBalanceNGN(parseFloat(savedBalance));
-      } else {
-        localStorage.setItem("user_wallet_balance", "25000");
-        setBalanceNGN(25000);
-      }
-
-      const savedEmail = localStorage.getItem("user_email");
-      if (savedEmail) {
-        setCustomerEmail(savedEmail);
-      }
-
-      // Load admin deposits or initial mock
-      const storedDeposits = localStorage.getItem("admin_deposits");
-      if (storedDeposits) {
-        setDeposits(JSON.parse(storedDeposits));
-      } else {
-        const initialDeposits: DepositItem[] = [
-          {
-            id: "DEP-1001",
-            customerEmail: "user@example.com",
-            method: "USDT (TRC-20)",
-            amountNGN: 15500,
-            amountUSD: 10.0,
-            txHash: "7b134d19d5cb21094ea511c778ef21d604bce31b8d2b",
-            status: "Approved",
-            timestamp: "Today, 10:15 AM",
-          },
-          {
-            id: "DEP-0982",
-            customerEmail: "user@example.com",
-            method: "Direct Bank Transfer",
-            amountNGN: 9500,
-            amountUSD: 6.12,
-            txHash: "TRF-GTB-99812401",
-            status: "Approved",
-            timestamp: "Yesterday, 04:30 PM",
-          },
-        ];
-        setDeposits(initialDeposits);
-        localStorage.setItem("admin_deposits", JSON.stringify(initialDeposits));
-      }
-
-      // Check if admin updated deposit wallet addresses
-      const siteSettings = localStorage.getItem("admin_site_settings");
-      if (siteSettings) {
-        const parsed = JSON.parse(siteSettings);
-        if (parsed.usdtAddress) {
-          setCryptoWallets((prev) => ({
-            ...prev,
-            usdtTrc20: parsed.usdtAddress || prev.usdtTrc20,
-            btcAddress: parsed.btcAddress || prev.btcAddress,
-            bankName: parsed.bankName || prev.bankName,
-            accountNumber: parsed.bankAccountNumber || prev.accountNumber,
-            accountName: parsed.bankAccountName || prev.accountName,
-          }));
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+  // Wallet and deposit configurations (managed in Admin → Website Settings)
+  const cryptoWallets = {
+    usdtTrc20: settings.usdtTrc20Address,
+    btcAddress: settings.btcAddress,
+    bankName: settings.bankName,
+    accountNumber: settings.bankAccountNumber,
+    accountName: settings.bankAccountName,
+  };
 
   const handleCopy = (text: string, fieldKey: string) => {
     navigator.clipboard.writeText(text);
@@ -130,37 +56,36 @@ export default function CustomerDashboardWalletPage() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const handleAddDemoFunds = (amount: number) => {
-    const newBal = balanceNGN + amount;
-    setBalanceNGN(newBal);
-    localStorage.setItem("user_wallet_balance", newBal.toString());
+  const handleAddDemoFunds = async (amount: number) => {
+    try {
+      const res = await api<{ balanceNGN: number }>("/api/account/demo-topup", { body: { amountNGN: amount } });
+      setBalance(res.balanceNGN);
+    } catch (e) {
+      setFormError(errorMessage(e));
+    }
   };
 
-  const handleSubmitDepositProof = (e: React.FormEvent) => {
+  const handleSubmitDepositProof = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!txHash.trim()) {
-      alert("Please enter your Transaction Hash or Transfer Reference.");
+      setFormError("Please enter your Transaction Hash or Transfer Reference.");
       return;
     }
-
-    const newDeposit: DepositItem = {
-      id: `DEP-${Math.floor(1000 + Math.random() * 9000)}`,
-      customerEmail: customerEmail.trim() || "user@example.com",
-      method: selectedMethod,
-      amountNGN: Number(depositAmountNGN),
-      amountUSD: Number((depositAmountNGN / USD_RATE).toFixed(2)),
-      txHash: txHash.trim(),
-      status: "Pending",
-      timestamp: "Just now",
-    };
-
-    const updated = [newDeposit, ...deposits];
-    setDeposits(updated);
-    localStorage.setItem("admin_deposits", JSON.stringify(updated));
-
-    setSubmitSuccess(true);
-    setTxHash("");
-    setTimeout(() => setSubmitSuccess(false), 5000);
+    setSubmitting(true);
+    try {
+      const res = await api<{ deposit: Deposit }>("/api/account/deposits", {
+        body: { method: selectedMethod, amountNGN: depositAmountNGN, txHash: txHash.trim(), email: customerEmail },
+      });
+      setData({ deposits: [res.deposit, ...deposits] });
+      setSubmitSuccess(true);
+      setTxHash("");
+      setTimeout(() => setSubmitSuccess(false), 5000);
+    } catch (err) {
+      setFormError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -181,14 +106,16 @@ export default function CustomerDashboardWalletPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            onClick={() => handleAddDemoFunds(10000)}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs sm:text-sm transition-all cursor-pointer"
-            title="Add instant simulated demo funds"
-          >
-            <PlusCircle className="w-4 h-4 text-emerald-600" />
-            <span>+ Add Demo ₦10,000</span>
-          </button>
+          {settings.demoTopupEnabled && (
+            <button
+              onClick={() => handleAddDemoFunds(10000)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs sm:text-sm transition-all cursor-pointer"
+              title="Add instant simulated demo funds"
+            >
+              <PlusCircle className="w-4 h-4 text-emerald-600" />
+              <span>+ Add Demo ₦10,000</span>
+            </button>
+          )}
 
           <Link
             href="/products"
@@ -222,7 +149,7 @@ export default function CustomerDashboardWalletPage() {
             </div>
             <div className="text-xs sm:text-sm text-slate-300 mt-1 flex items-center gap-2">
               <span>≈ {formatSecondary(balanceNGN)}</span>
-              <span className="text-slate-500">(@ 1 USD = ₦1,550)</span>
+              <span className="text-slate-500">(@ 1 USD = ₦{USD_RATE.toLocaleString()})</span>
             </div>
           </div>
 
@@ -278,7 +205,15 @@ export default function CustomerDashboardWalletPage() {
 
         {/* Tab Buttons */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {(["USDT (TRC-20)", "Bitcoin (BTC)", "Direct Bank Transfer"] as const).map(
+          {(["USDT (TRC-20)", "Bitcoin (BTC)", "Direct Bank Transfer"] as const)
+            .filter((m) =>
+              m === "USDT (TRC-20)"
+                ? !!cryptoWallets.usdtTrc20
+                : m === "Bitcoin (BTC)"
+                ? !!cryptoWallets.btcAddress
+                : !!cryptoWallets.accountNumber
+            )
+            .map(
             (method) => (
               <button
                 key={method}
@@ -451,10 +386,12 @@ export default function CustomerDashboardWalletPage() {
               <input
                 type="email"
                 required
+                readOnly
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
                 placeholder="user@example.com"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                title="Deposits are credited to the account you are signed in with"
+                className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-600 focus:outline-none cursor-not-allowed"
               />
             </div>
 
@@ -465,13 +402,14 @@ export default function CustomerDashboardWalletPage() {
               <input
                 type="number"
                 required
-                min={1000}
+                min={settings.minDepositNGN || 1}
                 value={depositAmountNGN}
                 onChange={(e) => setDepositAmountNGN(parseFloat(e.target.value) || 0)}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold"
               />
               <span className="text-[11px] text-slate-400 mt-1 block">
                 ≈ ${(depositAmountNGN / USD_RATE).toFixed(2)} USD
+                {settings.minDepositNGN > 0 && ` • Minimum ₦${settings.minDepositNGN.toLocaleString()}`}
               </span>
             </div>
 
@@ -490,13 +428,21 @@ export default function CustomerDashboardWalletPage() {
             </div>
           </div>
 
+          {formError && (
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs sm:text-sm font-bold flex items-center gap-2.5 animate-in fade-in duration-200">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between pt-2">
             <button
               type="submit"
-              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
+              disabled={submitting}
+              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-60"
             >
               <Send className="w-4 h-4" />
-              <span>Submit Proof for Admin Verification</span>
+              <span>{submitting ? "Submitting..." : "Submit Proof for Admin Verification"}</span>
             </button>
           </div>
 
@@ -538,6 +484,18 @@ export default function CustomerDashboardWalletPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+              {loading && deposits.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-xs text-slate-400">Loading deposit records...</td>
+                </tr>
+              )}
+              {!loading && deposits.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-xs text-slate-500">
+                    No deposits yet. Fund your wallet using one of the methods above.
+                  </td>
+                </tr>
+              )}
               {deposits.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3 px-4 sm:px-6 font-mono font-bold text-blue-600">
@@ -553,7 +511,10 @@ export default function CustomerDashboardWalletPage() {
                     {item.txHash}
                   </td>
                   <td className="py-3 px-4 sm:px-6 text-slate-500 text-xs">
-                    {item.timestamp}
+                    {timeAgo(item.createdAt)}
+                    {item.status === "Rejected" && item.adminNote && (
+                      <span className="block text-[10px] text-rose-500 font-semibold">Note: {item.adminNote}</span>
+                    )}
                   </td>
                   <td className="py-3 px-4 sm:px-6 text-right">
                     <span

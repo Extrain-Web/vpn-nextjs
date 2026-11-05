@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ShieldCheck,
   User,
   Mail,
   Lock,
@@ -12,12 +11,18 @@ import {
   EyeOff,
   ArrowRight,
   MessageCircle,
-  CheckCircle2,
   Sparkles,
 } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import { useSite } from "@/context/site-context";
+import { LogoMark, BrandName } from "@/components/brand";
+import { api, errorMessage } from "@/lib/api-client";
+import type { SessionUser } from "@/lib/types";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { user, setUser } = useAuth();
+  const { settings } = useSite();
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -30,7 +35,12 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleRegister = (e: React.FormEvent) => {
+  // Already signed in? No need to register again.
+  useEffect(() => {
+    if (user && !loading) router.replace("/dashboard");
+  }, [user, loading, router]);
+
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
@@ -45,42 +55,24 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
-
-    if (typeof window !== "undefined") {
-      const newUser = {
-        name: formData.name.trim(),
-        email: formData.email.trim(),
-        phone: formData.handle.trim(),
-        registeredAt: new Date().toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        }),
-        role: "customer",
-      };
-
-      localStorage.setItem("current_user", JSON.stringify(newUser));
-      localStorage.setItem("user_name", newUser.name);
-      localStorage.setItem("user_email", newUser.email);
-      localStorage.setItem("user_phone", newUser.phone);
-      localStorage.setItem("user_role", "customer");
-      localStorage.setItem("isLoggedIn", "true");
-
-      // Initialize wallet for new user if not already existing
-      const existingBal = localStorage.getItem(`wallet_${newUser.email}`);
-      if (existingBal !== null) {
-        localStorage.setItem("user_wallet_balance", existingBal);
-      } else {
-        localStorage.setItem("user_wallet_balance", "0");
-        localStorage.setItem(`wallet_${newUser.email}`, "0");
-      }
-    }
-
-    // Redirect to customer dashboard
-    setTimeout(() => {
+    try {
+      const res = await api<{ user: SessionUser }>("/api/auth/register", {
+        body: {
+          name: formData.name,
+          email: formData.email,
+          handle: formData.handle,
+          password: formData.password,
+          confirmPassword: formData.confirmPassword,
+        },
+      });
+      setUser(res.user);
+      // Redirect to customer dashboard (full navigation picks up the new session everywhere)
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- intentional hard reload after sign-up
+      window.location.assign("/dashboard");
+    } catch (err) {
+      setError(errorMessage(err));
       setLoading(false);
-      router.push("/dashboard");
-    }, 800);
+    }
   };
 
   return (
@@ -90,18 +82,20 @@ export default function RegisterPage() {
         {/* LOGO & HEADING */}
         <div className="text-center space-y-2">
           <Link href="/" className="inline-flex items-center gap-2 group">
-            <div className="w-11 h-11 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/25 group-hover:bg-blue-700 transition-colors">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+            <LogoMark
+              className="w-11 h-11 rounded-2xl"
+              iconClassName="w-6 h-6"
+              badgeClassName="bg-blue-600 text-white shadow-md shadow-blue-500/25 group-hover:bg-blue-700 transition-colors"
+            />
             <span className="text-2xl font-black tracking-tight text-slate-900">
-              Nex<span className="text-blue-600">VPN</span>
+              <BrandName />
             </span>
           </Link>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Create Your Account
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Join NexVPN to receive verified VPN servers, proxies, and automatic digital wallet access.
+            Join {settings.siteName} to receive verified VPN servers, proxies, and automatic digital wallet access.
           </p>
         </div>
 
@@ -234,7 +228,7 @@ export default function RegisterPage() {
                     Terms of Service
                   </Link>{" "}
                   and acknowledge the{" "}
-                  <strong className="text-slate-800">1-Hour Replacement Warranty</strong> policy.
+                  <strong className="text-slate-800">{settings.warrantyDurationHours}-Hour Replacement Warranty</strong> policy.
                 </span>
               </label>
             </div>

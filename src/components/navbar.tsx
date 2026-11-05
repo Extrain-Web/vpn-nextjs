@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   ShieldCheck,
   Menu,
@@ -19,43 +19,24 @@ import {
   User,
 } from "lucide-react";
 import { useCurrency } from "@/context/currency-context";
+import { useAuth } from "@/context/auth-context";
+import { useSite } from "@/context/site-context";
+import { LogoMark, BrandName } from "@/components/brand";
 
 export default function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const { currency, setCurrency, formatPrice } = useCurrency();
+  const { user, isLoggedIn, isAdmin, logout } = useAuth();
+  const { settings } = useSite();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
-  // Authentication State: Defaults to true (logged-in view per user request)
-  const [isLoggedIn, setIsLoggedIn] = useState(true);
-  const [userName, setUserName] = useState("User");
-  const [userEmail, setUserEmail] = useState("user@example.com");
-  const [walletBalance, setWalletBalance] = useState<number>(25000);
-  const [userRole, setUserRole] = useState<string>("customer");
+  const userName = user?.name || "User";
+  const userEmail = user?.email || "";
+  const walletBalance = user?.balanceNGN ?? 0;
 
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Sync with localStorage if set, default to true
-  useEffect(() => {
-    const savedAuth = localStorage.getItem("isLoggedIn");
-    if (savedAuth !== null) {
-      setIsLoggedIn(savedAuth === "true");
-    } else {
-      setIsLoggedIn(true);
-      localStorage.setItem("isLoggedIn", "true");
-    }
-
-    const savedName = localStorage.getItem("user_name");
-    if (savedName) setUserName(savedName);
-    const savedEmail = localStorage.getItem("user_email");
-    if (savedEmail) setUserEmail(savedEmail);
-    const savedBal = localStorage.getItem("user_wallet_balance");
-    if (savedBal !== null) setWalletBalance(parseFloat(savedBal));
-    const savedRole = localStorage.getItem("user_role");
-    if (savedRole) setUserRole(savedRole);
-  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -72,11 +53,9 @@ export default function Navbar() {
   }, []);
 
   const handleLogout = () => {
-    setIsLoggedIn(false);
-    localStorage.setItem("isLoggedIn", "false");
     setUserDropdownOpen(false);
     setMobileMenuOpen(false);
-    router.push("/");
+    logout();
   };
 
   const navLinks = [
@@ -95,19 +74,23 @@ export default function Navbar() {
     <header className="w-full sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20">
-          
+
           {/* 1. BRAND LOGO */}
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:bg-blue-700 transition-colors">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+            <LogoMark
+              className="w-10 h-10 rounded-xl"
+              iconClassName="w-6 h-6"
+              badgeClassName="bg-blue-600 text-white shadow-md shadow-blue-500/20 group-hover:bg-blue-700 transition-colors"
+            />
             <div className="flex flex-col">
               <span className="text-xl font-bold tracking-tight text-slate-900 group-hover:text-blue-600 transition-colors">
-                Nex<span className="text-blue-600">VPN</span>
+                <BrandName />
               </span>
-              <span className="text-[10px] text-slate-500 font-medium tracking-wide">
-                Fast & Secure Network
-              </span>
+              {settings.logoSubtitle && (
+                <span className="text-[10px] text-slate-500 font-medium tracking-wide">
+                  {settings.logoSubtitle}
+                </span>
+              )}
             </div>
           </Link>
 
@@ -133,7 +116,7 @@ export default function Navbar() {
 
           {/* 3. RIGHT SIDE: CURRENCY SWITCHER + AUTHENTICATED USER PILL OR GUEST BUTTONS */}
           <div className="hidden md:flex items-center gap-3">
-            
+
             {/* CURRENCY SWITCHER PILL */}
             <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold shadow-2xs">
               <button
@@ -162,7 +145,7 @@ export default function Navbar() {
 
             {isLoggedIn ? (
               <div className="relative" ref={dropdownRef}>
-                
+
                 {/* USER PILL BUTTON */}
                 <button
                   onClick={() => setUserDropdownOpen(!userDropdownOpen)}
@@ -183,11 +166,14 @@ export default function Navbar() {
                 {/* DROPDOWN MENU */}
                 {userDropdownOpen && (
                   <div className="absolute right-0 mt-2 w-56 bg-slate-900/98 backdrop-blur-md border border-slate-800 rounded-2xl p-1.5 shadow-2xl z-50 text-white space-y-1 animate-in fade-in zoom-in-95 duration-100">
-                    
+
                     {/* User Info Header in Dropdown */}
                     <div className="px-3.5 py-2 border-b border-slate-800">
                       <div className="text-xs font-bold text-white truncate">{userName}</div>
                       <div className="text-[10px] text-slate-400 truncate">{userEmail}</div>
+                      <div className="text-[10px] text-emerald-400 font-bold mt-0.5">
+                        Balance: {formatPrice(walletBalance)}
+                      </div>
                     </div>
 
                     {/* Customer Dashboard Link */}
@@ -220,22 +206,26 @@ export default function Navbar() {
                       <span>My Orders & Logins</span>
                     </Link>
 
-                    <div className="border-t border-slate-800/90 my-1" />
+                    {isAdmin && (
+                      <>
+                        <div className="border-t border-slate-800/90 my-1" />
 
-                    {/* Dashboard Link (Directly to Admin Dashboard) */}
-                    <Link
-                      href="/admin"
-                      onClick={() => setUserDropdownOpen(false)}
-                      className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-bold text-amber-300 hover:bg-amber-500/10 transition-colors group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <ShieldCheck className="w-4 h-4 text-amber-400" />
-                        <span>Admin CMS Panel</span>
-                      </div>
-                      <span className="text-[10px] uppercase font-bold bg-amber-400/20 text-amber-300 px-1.5 py-0.5 rounded">
-                        Admin
-                      </span>
-                    </Link>
+                        {/* Dashboard Link (Directly to Admin Dashboard) */}
+                        <Link
+                          href="/admin"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-bold text-amber-300 hover:bg-amber-500/10 transition-colors group"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <ShieldCheck className="w-4 h-4 text-amber-400" />
+                            <span>Admin CMS Panel</span>
+                          </div>
+                          <span className="text-[10px] uppercase font-bold bg-amber-400/20 text-amber-300 px-1.5 py-0.5 rounded">
+                            Admin
+                          </span>
+                        </Link>
+                      </>
+                    )}
 
                     <div className="border-t border-slate-800/90 my-1" />
 
@@ -313,7 +303,7 @@ export default function Navbar() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 md:hidden bg-slate-950/60 backdrop-blur-xs flex flex-col justify-end">
           <div className="bg-white rounded-t-3xl max-h-[90vh] flex flex-col justify-between shadow-2xl animate-in slide-in-from-bottom-6 duration-200 overflow-hidden">
-            
+
             {/* DRAWER TOP HEADER */}
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
               <Link
@@ -321,14 +311,18 @@ export default function Navbar() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center gap-2.5"
               >
-                <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/20">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
+                <LogoMark
+                  className="w-9 h-9 rounded-xl"
+                  iconClassName="w-5 h-5"
+                  badgeClassName="bg-blue-600 text-white shadow-sm shadow-blue-500/20"
+                />
                 <div className="flex flex-col">
                   <span className="text-lg font-black text-slate-900 tracking-tight">
-                    Nex<span className="text-blue-600">VPN</span>
+                    <BrandName />
                   </span>
-                  <span className="text-[10px] text-slate-500 font-medium">Fast & Secure Network</span>
+                  {settings.logoSubtitle && (
+                    <span className="text-[10px] text-slate-500 font-medium">{settings.logoSubtitle}</span>
+                  )}
                 </div>
               </Link>
 
@@ -343,7 +337,7 @@ export default function Navbar() {
 
             {/* DRAWER SCROLLABLE BODY */}
             <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
-              
+
               {/* LOGGED IN USER PROFILE SNIPPET */}
               {isLoggedIn && (
                 <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
@@ -465,7 +459,7 @@ export default function Navbar() {
                     <ChevronRight className="w-4 h-4 text-slate-400" />
                   </Link>
 
-                  {userRole === "admin" && (
+                  {isAdmin && (
                     <Link
                       href="/admin"
                       onClick={() => setMobileMenuOpen(false)}

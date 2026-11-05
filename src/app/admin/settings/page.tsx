@@ -1,78 +1,69 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Image from "next/image";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   Settings,
   ShieldCheck,
   Save,
   CheckCircle2,
-  Globe,
   MessageCircle,
   Send,
   Mail,
   Bell,
-  DollarSign,
   Upload,
-  Sparkles,
   ExternalLink,
-  ShieldAlert,
-  HelpCircle,
+  AlertCircle,
+  Building2,
+  FlaskConical,
 } from "lucide-react";
+import { useSite } from "@/context/site-context";
+import { useApi } from "@/hooks/use-api";
+import { api, errorMessage } from "@/lib/api-client";
+import { LogoMark, BrandName } from "@/components/brand";
+import ImageUploadButton from "@/components/admin/image-upload-button";
+import type { SiteSettings } from "@/lib/types";
 
 export default function AdminSettingsPage() {
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const { refreshSite } = useSite();
+  const { data, error, loading } = useApi<{ settings: SiteSettings }>("/api/admin/settings");
+  const [draft, setDraft] = useState<SiteSettings | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  // Settings State
-  const [siteSettings, setSiteSettings] = useState({
-    siteName: "NexVPN",
-    siteTagline: "Premium VPN Accounts, Residential Proxies & Digital Logs",
-    logoType: "icon", // 'icon' or 'custom_image'
-    logoImageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80",
-    primaryColor: "blue", // blue, indigo, emerald, violet
-    whatsappNumber: "+234 812 345 6789",
-    whatsappLink: "https://wa.me/2348123456789",
-    telegramChannel: "https://t.me/nexvpn_official",
-    telegramGroup: "https://t.me/nexvpn_community",
-    supportEmail: "support@nexvpnstore.com",
-    announcementEnabled: true,
-    announcementText: "⚡ Fast 24/7 Delivery Active | All VPNs Come With 1-Hour Replacement Warranty!",
-    announcementBg: "bg-blue-600",
-    defaultCurrency: "NGN",
-    usdExchangeRate: "1550", // 1 USD = 1550 NGN
-    warrantyDurationHours: "1",
-    warrantyPolicyText:
-      "All purchases come with a strict 1-Hour Replacement Warranty from the exact timestamp of delivery. Test credentials immediately. No password or email changes allowed on shared accounts.",
-    usdtTrc20Address: "TQn9Y2khEsLJW1ChVWFMSMeSTow5KaxnSE",
-    btcAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
-  });
+  // Settings State (the loaded settings until the admin starts editing)
+  const siteSettings = draft ?? data?.settings ?? null;
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_site_settings");
-      if (stored) {
-        setSiteSettings(JSON.parse(stored));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
-
-  const handleChange = (field: string, value: string | boolean) => {
-    setSiteSettings((prev) => ({ ...prev, [field]: value }));
+  const handleChange = (field: keyof SiteSettings, value: string | boolean | number) => {
+    if (!siteSettings) return;
+    setDraft({ ...siteSettings, [field]: value });
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!siteSettings) return;
+    setSaving(true);
+    setFeedback(null);
     try {
-      localStorage.setItem("admin_site_settings", JSON.stringify(siteSettings));
+      const res = await api<{ settings: SiteSettings }>("/api/admin/settings", { method: "PUT", body: siteSettings });
+      setDraft(res.settings);
+      await refreshSite();
+      setFeedback({ kind: "ok", text: "Settings saved successfully! Website branding & contact details updated." });
     } catch (err) {
-      console.error(err);
+      setFeedback({ kind: "error", text: errorMessage(err) });
+    } finally {
+      setSaving(false);
+      setTimeout(() => setFeedback(null), 4000);
     }
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
   };
+
+  if (!siteSettings) {
+    return (
+      <div className="p-10 bg-white rounded-2xl border border-slate-200 text-center text-sm text-slate-400">
+        {loading ? "Loading settings..." : error || "Could not load settings."}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 w-full pb-10">
@@ -102,13 +93,23 @@ export default function AdminSettingsPage() {
         </Link>
       </div>
 
-      {saveSuccess && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-between text-xs sm:text-sm font-bold animate-in fade-in duration-150">
+      {feedback && (
+        <div
+          className={`p-4 rounded-2xl border flex items-center justify-between text-xs sm:text-sm font-bold animate-in fade-in duration-150 ${
+            feedback.kind === "ok"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-rose-50 border-rose-200 text-rose-800"
+          }`}
+        >
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>Settings saved successfully! Website branding & contact details updated.</span>
+            {feedback.kind === "ok" ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
           </div>
-          <span className="text-xs text-emerald-600 font-semibold">Saved</span>
+          <span className="text-xs font-semibold">{feedback.kind === "ok" ? "Saved" : "Error"}</span>
         </div>
       )}
 
@@ -155,6 +156,19 @@ export default function AdminSettingsPage() {
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all"
               />
             </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-bold text-slate-700">
+                Logo Subtitle (under the brand name)
+              </label>
+              <input
+                type="text"
+                value={siteSettings.logoSubtitle}
+                onChange={(e) => handleChange("logoSubtitle", e.target.value)}
+                placeholder="Fast & Secure Network"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all"
+              />
+            </div>
           </div>
 
           {/* LOGO TYPE SWITCHER */}
@@ -198,19 +212,16 @@ export default function AdminSettingsPage() {
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 overflow-hidden">
-                    {siteSettings.logoImageUrl ? (
-                      <Image
-                        src={siteSettings.logoImageUrl}
-                        alt="Logo"
-                        width={40}
-                        height={40}
-                        className="object-cover w-full h-full"
-                      />
-                    ) : (
+                  {siteSettings.logoImageUrl ? (
+                    <LogoMark
+                      className="w-10 h-10 rounded-xl"
+                      override={{ logoType: "custom_image", logoImageUrl: siteSettings.logoImageUrl }}
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 overflow-hidden">
                       <Upload className="w-5 h-5 text-slate-400" />
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <div>
                     <div className="text-xs sm:text-sm font-bold">Custom Image URL</div>
                     <div className="text-[11px] text-slate-500">Upload or link your custom logo PNG/SVG</div>
@@ -229,15 +240,21 @@ export default function AdminSettingsPage() {
             {siteSettings.logoType === "custom_image" && (
               <div className="pt-2 space-y-1.5 animate-in fade-in duration-150">
                 <label className="block text-xs font-bold text-slate-700">
-                  Custom Logo Image URL (PNG/SVG/WebP)
+                  Custom Logo Image (upload or paste URL — PNG/JPG/WebP)
                 </label>
-                <input
-                  type="url"
-                  value={siteSettings.logoImageUrl}
-                  onChange={(e) => handleChange("logoImageUrl", e.target.value)}
-                  placeholder="https://example.com/logo.png"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:outline-none transition-all"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={siteSettings.logoImageUrl}
+                    onChange={(e) => handleChange("logoImageUrl", e.target.value)}
+                    placeholder="https://example.com/logo.png"
+                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:outline-none transition-all"
+                  />
+                  <ImageUploadButton
+                    onUploaded={(url) => handleChange("logoImageUrl", url)}
+                    onError={(msg) => setFeedback({ kind: "error", text: msg })}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -249,25 +266,20 @@ export default function AdminSettingsPage() {
             </div>
             <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                {siteSettings.logoType === "icon" ? (
-                  <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                ) : (
-                  <div className="w-9 h-9 rounded-xl overflow-hidden border border-slate-200">
-                    <Image
-                      src={siteSettings.logoImageUrl}
-                      alt="Logo"
-                      width={36}
-                      height={36}
-                      className="object-cover w-full h-full"
-                    />
-                  </div>
-                )}
-                <span className="text-lg font-black text-slate-900 tracking-tight">
-                  {siteSettings.siteName.slice(0, 3)}
-                  <span className="text-blue-600">{siteSettings.siteName.slice(3) || "VPN"}</span>
-                </span>
+                <LogoMark
+                  className="w-9 h-9 rounded-xl"
+                  iconClassName="w-5 h-5"
+                  badgeClassName="bg-blue-600 text-white shadow-xs"
+                  override={{ logoType: siteSettings.logoType, logoImageUrl: siteSettings.logoImageUrl }}
+                />
+                <div className="flex flex-col">
+                  <span className="text-lg font-black text-slate-900 tracking-tight">
+                    <BrandName name={siteSettings.siteName || "Brand"} />
+                  </span>
+                  {siteSettings.logoSubtitle && (
+                    <span className="text-[10px] text-slate-500 font-medium">{siteSettings.logoSubtitle}</span>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-slate-600 hidden sm:inline">Home</span>
@@ -432,12 +444,51 @@ export default function AdminSettingsPage() {
                 </span>
                 <input
                   type="number"
+                  min={1}
+                  step="0.01"
                   value={siteSettings.usdExchangeRate}
                   onChange={(e) => handleChange("usdExchangeRate", e.target.value)}
                   placeholder="1550"
                   className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono font-bold focus:outline-none transition-all"
                 />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Minimum Wallet Deposit (₦)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
+                  ₦
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  value={siteSettings.minDepositNGN}
+                  onChange={(e) => handleChange("minDepositNGN", e.target.value)}
+                  placeholder="1000"
+                  className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono font-bold focus:outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                <FlaskConical className="w-4 h-4 text-amber-600" />
+                <span>Demo Top-up Button (testing only)</span>
+              </label>
+              <label className="flex items-center justify-between gap-3 p-2.5 bg-amber-50 border border-amber-200 rounded-xl cursor-pointer">
+                <span className="text-[11px] text-amber-900 leading-snug">
+                  Lets customers add free ₦10,000 test balance. <strong>Keep OFF on a live store.</strong>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={siteSettings.demoTopupEnabled}
+                  onChange={(e) => handleChange("demoTopupEnabled", e.target.checked)}
+                  className="w-4 h-4 rounded accent-amber-600 cursor-pointer shrink-0"
+                />
+              </label>
             </div>
           </div>
         </div>
@@ -522,6 +573,38 @@ export default function AdminSettingsPage() {
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:outline-none transition-all"
               />
             </div>
+
+            {/* BANK TRANSFER DETAILS */}
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <Building2 className="w-4 h-4 text-blue-600" />
+                <span>Direct Bank Transfer Details</span>
+                <span className="text-[11px] text-slate-400 font-normal">(leave account number empty to hide this method)</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <input
+                  type="text"
+                  value={siteSettings.bankName}
+                  onChange={(e) => handleChange("bankName", e.target.value)}
+                  placeholder="Bank name"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all"
+                />
+                <input
+                  type="text"
+                  value={siteSettings.bankAccountNumber}
+                  onChange={(e) => handleChange("bankAccountNumber", e.target.value)}
+                  placeholder="Account number"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:outline-none transition-all"
+                />
+                <input
+                  type="text"
+                  value={siteSettings.bankAccountName}
+                  onChange={(e) => handleChange("bankAccountName", e.target.value)}
+                  placeholder="Account name"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all"
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -529,10 +612,11 @@ export default function AdminSettingsPage() {
         <div className="flex items-center justify-between pt-4">
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/25 active:scale-95 transition-all"
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/25 active:scale-95 transition-all disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
-            <span>Save All Global Settings</span>
+            <span>{saving ? "Saving..." : "Save All Global Settings"}</span>
           </button>
           <span className="text-xs text-slate-500">Changes reflect immediately across live storefront.</span>
         </div>

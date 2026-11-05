@@ -1,161 +1,73 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import Link from "next/link";
 import {
   DollarSign,
   ShoppingBag,
   Sliders,
-  Users,
   ArrowRight,
-  TrendingUp,
   AlertTriangle,
   Plus,
   CheckCircle2,
   Settings,
-  Eye,
   MessageSquare,
-  FileText,
-  Mail,
   Clock,
+  RefreshCw,
+  CreditCard,
 } from "lucide-react";
+import { useApi } from "@/hooks/use-api";
+import { timeAgo } from "@/lib/format";
+import type { AdminOverview } from "@/lib/types";
 
 export default function AdminOverviewPage() {
-  const [inquiriesCount, setInquiriesCount] = useState(3);
-  const [recentInquiries, setRecentInquiries] = useState<any[]>([
-    {
-      id: "QRY-8841",
-      name: "Alex Morgan",
-      subject: "1-Hour Replacement Guarantee Request",
-      time: "12 mins ago",
-      status: "Unread",
-    },
-    {
-      id: "QRY-8840",
-      name: "Samuel Jackson",
-      subject: "Payment & Wallet Deposit Inquiry",
-      time: "45 mins ago",
-      status: "Unread",
-    },
-  ]);
-
-  const [ordersCount, setOrdersCount] = useState<number>(348);
-  const [productsCount, setProductsCount] = useState<number>(18);
-  const [recentOrdersList, setRecentOrdersList] = useState<any[]>([
-    {
-      id: "ORD-9842",
-      customer: "tobi.crypto@gmail.com",
-      product: "NordVPN 1 Month Premium",
-      amount: "₦1,650.00",
-      status: "Delivered",
-      time: "5 mins ago",
-    },
-    {
-      id: "ORD-9841",
-      customer: "alex.pro@gmail.com",
-      product: "9 Proxy = 20 IPs Activation",
-      amount: "₦1,999.00",
-      status: "Delivered",
-      time: "28 mins ago",
-    },
-    {
-      id: "ORD-9840",
-      customer: "john_dev21@yahoo.com",
-      product: "Google Voice (Call & OTP)",
-      amount: "₦3,700.00",
-      status: "Replaced",
-      time: "1 hour ago",
-    },
-  ]);
-
-  useEffect(() => {
-    try {
-      // Inquiries
-      const storedQueries = localStorage.getItem("contact_queries");
-      if (storedQueries) {
-        const parsed = JSON.parse(storedQueries);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setInquiriesCount(parsed.length);
-          setRecentInquiries(parsed.slice(0, 3));
-        }
-      }
-
-      // Orders
-      const storedOrders = localStorage.getItem("admin_orders");
-      if (storedOrders) {
-        const parsed = JSON.parse(storedOrders);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setOrdersCount(345 + parsed.length);
-          setRecentOrdersList(
-            parsed.slice(0, 4).map((o: any) => ({
-              id: o.id,
-              customer: o.customerEmail || "user@example.com",
-              product: o.productName,
-              amount: `₦${Number(o.totalNGN || 0).toLocaleString()}.00`,
-              status: o.status,
-              time: o.timestamp || "Recently",
-            }))
-          );
-        }
-      }
-
-      // Products
-      const storedProds = localStorage.getItem("admin_products_data");
-      if (storedProds) {
-        const parsed = JSON.parse(storedProds);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setProductsCount(parsed.length);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+  const { data, loading, error, reload } = useApi<AdminOverview>("/api/admin/overview");
 
   const stats = [
     {
       title: "Total Revenue",
-      value: "₦1,850,500.00",
-      subtext: "+18.4% this month",
+      value: data ? `₦${data.totalRevenueNGN.toLocaleString()}.00` : "—",
+      subtext:
+        data?.revenueChangePct === null || data?.revenueChangePct === undefined
+          ? "All-time wallet sales"
+          : `${data.revenueChangePct >= 0 ? "+" : ""}${data.revenueChangePct}% vs last month`,
       icon: DollarSign,
       color: "bg-emerald-50 text-emerald-600 border-emerald-200",
+      href: "/admin/orders",
     },
     {
       title: "Completed Orders",
-      value: `${ordersCount}`,
+      value: data ? `${data.completedOrders}` : "—",
       subtext: "Instant 0s delivery",
       icon: ShoppingBag,
       color: "bg-blue-50 text-blue-600 border-blue-200",
+      href: "/admin/orders",
     },
     {
       title: "Active Listed Products",
-      value: `${productsCount} Items`,
-      subtext: "Across 11 categories",
+      value: data ? `${data.activeProducts} Items` : "—",
+      subtext: data ? `Across ${data.categoriesCount} categories` : "",
       icon: Sliders,
       color: "bg-purple-50 text-purple-600 border-purple-200",
+      href: "/admin/products",
     },
     {
       title: "Contact Inquiries",
-      value: `${inquiriesCount} Messages`,
-      subtext: "From Contact Page",
+      value: data ? `${data.inquiriesTotal} Messages` : "—",
+      subtext: data ? `${data.inquiriesUnread} unread` : "From Contact Page",
       icon: MessageSquare,
       color: "bg-amber-50 text-amber-600 border-amber-200",
       href: "/admin/queries",
     },
   ];
 
-  const lowStockItems = [
-    { name: "NordVPN | 7 DAYS Premium VPN 1 Device", stock: 1, category: "7 DAYS VPN" },
-    { name: "2010-2023 USA OLD GMAIL", stock: 1, category: "USA OLD GMAIL" },
-    { name: "Talkatone USA Calling Account", stock: 2, category: "A - USA TEXTING APP" },
-    { name: "ExpressVPN For PC (1 Month)", stock: 2, category: "One Month Paid VPN" },
-  ];
-
-  const recentOrders = recentOrdersList;
+  const lowStockItems = data?.lowStock ?? [];
+  const recentOrders = data?.recentOrders ?? [];
+  const recentInquiries = data?.recentInquiries ?? [];
 
   return (
     <div className="space-y-6 w-full pb-8">
-      
+
       {/* 1. TOP WELCOME & QUICK CMS BANNER (TIGHT PADDING & CRISP TYPOGRAPHY) */}
       <div className="p-4 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -172,6 +84,13 @@ export default function AdminOverviewPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            onClick={reload}
+            className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-all cursor-pointer"
+            title="Refresh statistics"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
           <Link
             href="/admin/hero"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-xs transition-all"
@@ -189,6 +108,26 @@ export default function AdminOverviewPage() {
         </div>
       </div>
 
+      {error && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>
+      )}
+
+      {/* PENDING DEPOSITS ALERT */}
+      {data && data.pendingDeposits > 0 && (
+        <Link
+          href="/admin/deposits"
+          className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between text-xs sm:text-sm font-bold hover:bg-amber-100/70 transition-colors"
+        >
+          <div className="flex items-center gap-2.5">
+            <CreditCard className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>
+              {data.pendingDeposits} wallet deposit{data.pendingDeposits === 1 ? "" : "s"} waiting for your approval
+            </span>
+          </div>
+          <span className="text-xs text-amber-700 font-semibold">Review ➔</span>
+        </Link>
+      )}
+
       {/* 2. STATS 4-COLUMN CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {stats.map((st, idx) => {
@@ -196,7 +135,7 @@ export default function AdminOverviewPage() {
           return (
             <Link
               key={idx}
-              href={st.href || "/admin"}
+              href={st.href}
               className="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-2 hover:border-blue-400 transition-all block"
             >
               <div className="flex items-center justify-between">
@@ -216,7 +155,7 @@ export default function AdminOverviewPage() {
 
       {/* 3. TWO-COLUMN LAYOUT: RECENT ORDERS & SUPPORT INQUIRIES */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-        
+
         {/* LEFT COLUMN: RECENT PURCHASES (7 COLS) */}
         <div className="lg:col-span-7 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
@@ -240,14 +179,30 @@ export default function AdminOverviewPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
+                {!loading && recentOrders.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-xs text-slate-400">No orders yet.</td>
+                  </tr>
+                )}
                 {recentOrders.map((ord) => (
                   <tr key={ord.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-2.5 font-mono font-bold text-slate-900">{ord.id}</td>
-                    <td className="py-2.5 text-slate-800 max-w-[160px] truncate">{ord.product}</td>
-                    <td className="py-2.5 font-bold text-slate-900">{ord.amount}</td>
                     <td className="py-2.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      <div className="font-mono font-bold text-slate-900">{ord.id}</div>
+                      <div className="text-[10px] text-slate-400">{timeAgo(ord.createdAt)}</div>
+                    </td>
+                    <td className="py-2.5 text-slate-800 max-w-[160px] truncate">{ord.productName}</td>
+                    <td className="py-2.5 font-bold text-slate-900">₦{ord.totalNGN.toLocaleString()}.00</td>
+                    <td className="py-2.5">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border ${
+                          ord.status === "Refunded"
+                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            : ord.status === "Replaced"
+                            ? "bg-purple-50 text-purple-700 border-purple-200"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
                         {ord.status}
                       </span>
                     </td>
@@ -266,27 +221,34 @@ export default function AdminOverviewPage() {
               <h3 className="text-sm sm:text-base font-bold text-slate-900">Recent Contact Inquiries</h3>
             </div>
             <Link href="/admin/queries" className="text-xs sm:text-sm font-bold text-blue-600 hover:underline">
-              View All ({inquiriesCount}) ➔
+              View All ({data?.inquiriesTotal ?? 0}) ➔
             </Link>
           </div>
 
           <div className="space-y-2">
-            {recentInquiries.map((q, idx) => (
+            {!loading && recentInquiries.length === 0 && (
+              <div className="py-6 text-center text-xs text-slate-400">No inquiries yet.</div>
+            )}
+            {recentInquiries.map((q) => (
               <Link
-                key={idx}
+                key={q.id}
                 href="/admin/queries"
                 className="block p-3 rounded-xl bg-slate-50 hover:bg-blue-50/50 border border-slate-200/80 transition-all space-y-1"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-900 text-xs sm:text-sm">{q.name}</span>
-                  <span className="text-[11px] text-amber-700 font-bold bg-amber-100 px-2 py-0.2 rounded-full">
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.2 rounded-full ${
+                      q.status === "Resolved" ? "text-emerald-700 bg-emerald-100" : "text-amber-700 bg-amber-100"
+                    }`}
+                  >
                     {q.status}
                   </span>
                 </div>
                 <div className="text-xs text-slate-600 truncate font-medium">{q.subject}</div>
                 <div className="flex items-center gap-1 text-[11px] text-slate-400">
                   <Clock className="w-3 h-3" />
-                  <span>{q.time || "Recently"}</span>
+                  <span>{timeAgo(q.createdAt)}</span>
                 </div>
               </Link>
             ))}
@@ -294,6 +256,38 @@ export default function AdminOverviewPage() {
         </div>
 
       </div>
+
+      {/* LOW STOCK WARNING */}
+      {lowStockItems.length > 0 && (
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-amber-200 shadow-xs space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+              <h3 className="text-sm sm:text-base font-bold text-slate-900">Low Stock Alerts</h3>
+            </div>
+            <Link href="/admin/products" className="text-xs sm:text-sm font-bold text-blue-600 hover:underline">
+              Upload Logs ➔
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {lowStockItems.map((item) => (
+              <div key={item.id} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div className="overflow-hidden">
+                  <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">{item.name}</div>
+                  <div className="text-[11px] text-slate-500">{item.category}</div>
+                </div>
+                <span
+                  className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-bold ${
+                    item.stock <= 0 ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {item.stock <= 0 ? "Out of Stock" : `${item.stock} left`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 4. LOW STOCK & FAST CMS SHORTCUTS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">

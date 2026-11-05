@@ -12,4 +12,6 @@ export interface Product {
   rules: string[];
   description: string;
   isPopular?: boolean;
+  isActive?: boolean;
+  sortOrder?: number;
 }

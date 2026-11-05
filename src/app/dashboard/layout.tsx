@@ -4,21 +4,21 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCurrency } from "@/context/currency-context";
+import { useAuth } from "@/context/auth-context";
+import { useSite } from "@/context/site-context";
+import { LogoMark, BrandName } from "@/components/brand";
 import {
-  ShieldCheck,
   LayoutDashboard,
   ShoppingBag,
   Wallet,
   Key,
   Headphones,
-  ExternalLink,
   LogOut,
   Menu,
   X,
   ChevronRight,
   ArrowLeft,
   User,
-  CreditCard,
   Sliders,
 } from "lucide-react";
 
@@ -30,44 +30,40 @@ export default function CustomerDashboardLayout({
   const pathname = usePathname();
   const router = useRouter();
   const { currency, setCurrency, formatPrice } = useCurrency();
+  const { user, logout } = useAuth();
+  const { settings } = useSite();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [walletBalance, setWalletBalance] = useState<number>(25000);
-  const [userName, setUserName] = useState<string>("User Account");
-  const [userEmail, setUserEmail] = useState<string>("user@example.com");
-  const [userRole, setUserRole] = useState<string>("customer");
 
+  const walletBalance = user?.balanceNGN ?? 0;
+  const userName = user?.name ?? "User Account";
+  const userRole = user?.role ?? "customer";
+
+  // Session expired or signed out → back to login
   useEffect(() => {
-    try {
-      const savedName = localStorage.getItem("user_name");
-      if (savedName) setUserName(savedName);
-      const savedEmail = localStorage.getItem("user_email");
-      if (savedEmail) setUserEmail(savedEmail);
-      const savedRole = localStorage.getItem("user_role");
-      if (savedRole) setUserRole(savedRole);
-      const savedBal = localStorage.getItem("user_wallet_balance");
-      if (savedBal !== null) {
-        setWalletBalance(parseFloat(savedBal));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+    if (!user) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+  }, [user, router, pathname]);
 
   const handleLogout = () => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("isLoggedIn", "false");
-    }
     setMobileSidebarOpen(false);
-    router.push("/");
+    logout();
   };
 
   const navItems = [
     { name: "Dashboard Overview", href: "/dashboard", icon: LayoutDashboard },
     { name: "My Orders & Credentials", href: "/dashboard/orders", icon: Key, badge: "Logins" },
     { name: "Wallet & Deposits", href: "/dashboard/wallet", icon: Wallet, badge: "Balance" },
-    { name: "Support & Warranty", href: "/dashboard/support", icon: Headphones, badge: "1-Hr" },
+    { name: "Support & Warranty", href: "/dashboard/support", icon: Headphones, badge: `${settings.warrantyDurationHours}-Hr` },
+    { name: "Account Settings", href: "/dashboard/profile", icon: User },
     { name: "Browse Products", href: "/products", icon: ShoppingBag },
   ];
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-100/90 flex items-center justify-center">
+        <span className="w-6 h-6 border-2 border-blue-600/30 border-t-blue-600 rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   const currentNav = navItems.find((item) => item.href === pathname) || {
     name: "Customer Dashboard",
@@ -82,13 +78,11 @@ export default function CustomerDashboardLayout({
           
           {/* BRAND HEADER */}
           <div className="flex items-center gap-3 pb-4 border-b border-slate-800">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+            <LogoMark className="w-10 h-10 rounded-xl" iconClassName="w-6 h-6" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-lg font-black text-white tracking-tight">
-                  Nex<span className="text-blue-400">VPN</span>
+                  <BrandName highlightClassName="text-blue-400" />
                 </span>
                 <span className="text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30 px-1.5 py-0.2 rounded uppercase">
                   Client
@@ -196,10 +190,8 @@ export default function CustomerDashboardLayout({
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <span className="text-base font-black text-white">NexVPN Portal</span>
+                  <LogoMark className="w-8 h-8 rounded-lg" iconClassName="w-5 h-5" badgeClassName="bg-blue-600 text-white" />
+                  <span className="text-base font-black text-white">{settings.siteName} Portal</span>
                 </div>
                 <button
                   onClick={() => setMobileSidebarOpen(false)}
@@ -348,7 +340,7 @@ export default function CustomerDashboardLayout({
               title="Click to manage wallet funds"
             >
               <Wallet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>{currency === "USD" ? `$${(walletBalance / 1550).toFixed(2)}` : `₦${walletBalance.toLocaleString()}`}</span>
+              <span>{formatPrice(walletBalance)}</span>
             </Link>
 
             {/* BACK TO WEBSITE BUTTON */}

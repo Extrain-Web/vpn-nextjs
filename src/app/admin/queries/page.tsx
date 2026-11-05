@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   MessageSquare,
@@ -10,123 +10,90 @@ import {
   Trash2,
   MessageCircle,
   ExternalLink,
-  ShieldAlert,
   Eye,
   X,
   Mail,
-  User,
-  RefreshCw,
+  Send,
+  AlertCircle,
 } from "lucide-react";
-
-interface SupportTicket {
-  id: string;
-  name: string;
-  email: string;
-  handle: string;
-  orderId: string;
-  subject: string;
-  message: string;
-  timestamp: string;
-  status: "Unread" | "In Review" | "Resolved";
-}
-
-const defaultTickets: SupportTicket[] = [
-  {
-    id: "QRY-8841",
-    name: "Alex Morgan",
-    email: "alex.trade@gmail.com",
-    handle: "+234 812 345 6789",
-    orderId: "ORD-9842",
-    subject: "1-Hour Replacement Guarantee Request",
-    message: "Hi Admin, I just bought the NordVPN 1-Month account, but upon logging in it said 'invalid password'. Can you please send a replacement key under the 1-hour warranty?",
-    timestamp: "12 mins ago",
-    status: "Unread",
-  },
-  {
-    id: "QRY-8840",
-    name: "Samuel Jackson",
-    email: "samuel.trader@proton.me",
-    handle: "@samuel_fx",
-    orderId: "ORD-9839",
-    subject: "Payment & Wallet Deposit Inquiry",
-    message: "I sent 20 USDT on TRC20 network. Please check my transaction hash: 4c7a6f8b9e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b and credit my account balance.",
-    timestamp: "45 mins ago",
-    status: "Unread",
-  },
-  {
-    id: "QRY-8839",
-    name: "David Adeleke",
-    email: "david.rich@gmail.com",
-    handle: "+234 701 444 8899",
-    orderId: "N/A",
-    subject: "Bulk Wholesale VPN Accounts",
-    message: "Hello, I want to purchase 50 ExpressVPN keys and 100 USA Gmail accounts per week for my marketing firm. Do you offer bulk discounts or custom API delivery?",
-    timestamp: "3 hours ago",
-    status: "Resolved",
-  },
-];
+import { useApi } from "@/hooks/use-api";
+import { api, errorMessage } from "@/lib/api-client";
+import { useSite } from "@/context/site-context";
+import { formatDateTime, timeAgo } from "@/lib/format";
+import type { Inquiry } from "@/lib/types";
 
 export default function AdminContactQueriesPage() {
-  const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const { settings } = useSite();
+  const { data, setData, loading, error } = useApi<{ inquiries: Inquiry[] }>("/api/admin/inquiries");
+  const tickets = data?.inquiries ?? [];
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "Unread" | "Resolved">("ALL");
-  const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
+  const [modalMsg, setModalMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // Sync from localStorage (shared with Contact Page)
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("contact_queries");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Merge stored queries with defaults
-          setTickets([...parsed, ...defaultTickets.filter((d) => !parsed.some((p: any) => p.id === d.id))]);
-          return;
-        }
+  const selectedTicket = tickets.find((t) => t.id === selectedTicketId) ?? null;
+
+  const applyUpdate = (updated: Inquiry) => setData({ inquiries: tickets.map((t) => (t.id === updated.id ? updated : t)) });
+
+  const patch = async (id: string, body: Record<string, unknown>) => {
+    const res = await api<{ inquiry: Inquiry }>(`/api/admin/inquiries/${id}`, { method: "PATCH", body });
+    applyUpdate(res.inquiry);
+    return res.inquiry;
+  };
+
+  const openTicket = async (t: Inquiry) => {
+    setSelectedTicketId(t.id);
+    setReply(t.adminReply || "");
+    setModalMsg(null);
+    // Opening an unread message marks it as "In Review"
+    if (t.status === "Unread") {
+      try {
+        await patch(t.id, { status: "In Review" });
+      } catch {
+        /* non-critical */
       }
-    } catch (e) {
-      console.error(e);
-    }
-    setTickets(defaultTickets);
-  }, []);
-
-  const saveTickets = (updated: SupportTicket[]) => {
-    setTickets(updated);
-    try {
-      localStorage.setItem("contact_queries", JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
     }
   };
 
-  const handleToggleStatus = (id: string) => {
-    const updated: SupportTicket[] = tickets.map((t) =>
-      t.id === id
-        ? {
-            ...t,
-            status: (t.status === "Resolved" ? "Unread" : "Resolved") as
-              | "Unread"
-              | "In Review"
-              | "Resolved",
-          }
-        : t
-    );
-    saveTickets(updated);
-    if (selectedTicket && selectedTicket.id === id) {
-      setSelectedTicket({
-        ...selectedTicket,
-        status: selectedTicket.status === "Resolved" ? "Unread" : "Resolved",
+  const handleToggleStatus = async (id: string) => {
+    const t = tickets.find((x) => x.id === id);
+    if (!t) return;
+    try {
+      await patch(id, { status: t.status === "Resolved" ? "Unread" : "Resolved" });
+    } catch (err) {
+      alert(errorMessage(err));
+    }
+  };
+
+  const handleSendReply = async () => {
+    if (!selectedTicket) return;
+    setBusy(true);
+    setModalMsg(null);
+    try {
+      await patch(selectedTicket.id, { reply });
+      setModalMsg({
+        kind: "ok",
+        text: selectedTicket.userId
+          ? "Reply saved. The customer can read it in their dashboard Support page."
+          : "Reply saved. This sender is a guest, so also reply via email or WhatsApp.",
       });
+    } catch (err) {
+      setModalMsg({ kind: "error", text: errorMessage(err) });
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm("Are you sure you want to delete this customer inquiry?")) {
-      const updated = tickets.filter((t) => t.id !== id);
-      saveTickets(updated);
-      if (selectedTicket && selectedTicket.id === id) {
-        setSelectedTicket(null);
-      }
+  const handleDelete = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this customer inquiry?")) return;
+    try {
+      await api(`/api/admin/inquiries/${id}`, { method: "DELETE" });
+      setData({ inquiries: tickets.filter((t) => t.id !== id) });
+      if (selectedTicketId === id) setSelectedTicketId(null);
+    } catch (err) {
+      alert(errorMessage(err));
     }
   };
 
@@ -138,11 +105,13 @@ export default function AdminContactQueriesPage() {
       t.orderId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       t.message.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus =
-      statusFilter === "ALL" || t.status === statusFilter;
+      statusFilter === "ALL" ||
+      (statusFilter === "Unread" ? t.status !== "Resolved" : t.status === statusFilter);
     return matchesSearch && matchesStatus;
   });
 
   const unreadCount = tickets.filter((t) => t.status === "Unread").length;
+  const openCount = tickets.filter((t) => t.status !== "Resolved").length;
 
   return (
     <div className="space-y-6 w-full pb-10">
@@ -158,7 +127,7 @@ export default function AdminContactQueriesPage() {
             Customer Contact Messages
           </h1>
           <p className="text-sm text-slate-500">
-            Real-time inquiries submitted from the website Contact Page (`/contact`).
+            Messages from the website Contact Page and warranty tickets from the customer dashboard.
           </p>
         </div>
 
@@ -187,7 +156,7 @@ export default function AdminContactQueriesPage() {
         <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
           <div className="text-xs text-slate-500 font-bold uppercase">Warranty Claims</div>
           <div className="text-2xl font-black text-purple-600 mt-1">
-            {tickets.filter((t) => t.subject.includes("Warranty") || t.subject.includes("Replacement")).length}
+            {tickets.filter((t) => t.source === "support" || /warranty|replacement/i.test(t.subject)).length}
           </div>
         </div>
         <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
@@ -222,7 +191,7 @@ export default function AdminContactQueriesPage() {
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              {st} {st === "Unread" && unreadCount > 0 && `(${unreadCount})`}
+              {st === "Unread" ? "Open" : st} {st === "Unread" && openCount > 0 && `(${openCount})`}
             </button>
           ))}
         </div>
@@ -243,16 +212,40 @@ export default function AdminContactQueriesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
+              {loading && !data && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-slate-400">Loading inquiries...</td>
+                </tr>
+              )}
+              {error && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-rose-600 font-bold">{error}</td>
+                </tr>
+              )}
+              {data && filteredTickets.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-slate-500">No inquiries found.</td>
+                </tr>
+              )}
               {filteredTickets.map((t) => (
                 <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
                   {/* CUSTOMER INFO */}
                   <td className="py-3.5 px-4 sm:px-5">
-                    <div className="font-bold text-slate-900 text-sm sm:text-base">{t.name}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-slate-900 text-sm sm:text-base">{t.name}</span>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                          t.source === "support" ? "bg-purple-100 text-purple-700" : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {t.source === "support" ? "Ticket" : "Contact"}
+                      </span>
+                    </div>
                     <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                       <Mail className="w-3 h-3 text-slate-400" />
                       <span>{t.email}</span>
                     </div>
-                    {t.handle && t.handle !== "N/A" && (
+                    {t.handle && (
                       <div className="text-xs text-emerald-600 font-mono mt-0.5 flex items-center gap-1 font-semibold">
                         <MessageCircle className="w-3 h-3 text-emerald-500" />
                         <span>{t.handle}</span>
@@ -270,7 +263,7 @@ export default function AdminContactQueriesPage() {
 
                   {/* ORDER ID */}
                   <td className="py-3.5 px-4 whitespace-nowrap">
-                    {t.orderId !== "N/A" ? (
+                    {t.orderId ? (
                       <span className="font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded text-xs">
                         {t.orderId}
                       </span>
@@ -283,7 +276,7 @@ export default function AdminContactQueriesPage() {
                   <td className="py-3.5 px-4 text-xs text-slate-500 whitespace-nowrap">
                     <div className="flex items-center gap-1 font-medium">
                       <Clock className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{t.timestamp}</span>
+                      <span>{timeAgo(t.createdAt)}</span>
                     </div>
                   </td>
 
@@ -293,6 +286,11 @@ export default function AdminContactQueriesPage() {
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
                         <span className="w-2 h-2 rounded-full bg-amber-600 animate-pulse" />
                         Unread
+                      </span>
+                    ) : t.status === "In Review" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">
+                        <span className="w-2 h-2 rounded-full bg-blue-600" />
+                        {t.adminReply ? "Replied" : "In Review"}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
@@ -306,7 +304,7 @@ export default function AdminContactQueriesPage() {
                   <td className="py-3.5 px-4 sm:px-5 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-1.5">
                       <button
-                        onClick={() => setSelectedTicket(t)}
+                        onClick={() => openTicket(t)}
                         className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 transition-colors"
                         title="Read Full Inquiry"
                       >
@@ -364,11 +362,11 @@ export default function AdminContactQueriesPage() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Submitted {selectedTicket.timestamp}
+                  Submitted {formatDateTime(selectedTicket.createdAt)} • {selectedTicket.source === "support" ? "Dashboard ticket" : "Contact page"}
                 </p>
               </div>
               <button
-                onClick={() => setSelectedTicket(null)}
+                onClick={() => setSelectedTicketId(null)}
                 className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700"
               >
                 <X className="w-5 h-5" />
@@ -376,7 +374,7 @@ export default function AdminContactQueriesPage() {
             </div>
 
             {/* Modal Body */}
-            <div className="p-5 space-y-4 text-sm">
+            <div className="p-5 space-y-4 text-sm overflow-y-auto max-h-[65vh]">
               <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-xs">
                 <div>
                   <span className="text-slate-400 block font-semibold">Sender Name:</span>
@@ -392,7 +390,7 @@ export default function AdminContactQueriesPage() {
                 </div>
                 <div>
                   <span className="text-slate-400 block font-semibold">Related Order ID:</span>
-                  <span className="font-bold text-blue-600 font-mono">{selectedTicket.orderId}</span>
+                  <span className="font-bold text-blue-600 font-mono">{selectedTicket.orderId || "N/A"}</span>
                 </div>
               </div>
 
@@ -414,11 +412,56 @@ export default function AdminContactQueriesPage() {
                 </div>
               </div>
 
-              {/* Direct Reply on WhatsApp if handle is phone number */}
-              {selectedTicket.handle && selectedTicket.handle !== "N/A" && (
-                <div className="pt-2">
+              {/* IN-APP REPLY (visible to signed-in customers in their dashboard) */}
+              <div className="space-y-2 pt-1">
+                <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">
+                  Admin Reply {selectedTicket.repliedAt && <span className="normal-case font-semibold">• sent {timeAgo(selectedTicket.repliedAt)}</span>}
+                </span>
+                <textarea
+                  rows={3}
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                  placeholder="Type your answer to the customer..."
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-sm text-slate-900 focus:outline-none leading-relaxed"
+                />
+                {modalMsg && (
+                  <div
+                    className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                      modalMsg.kind === "ok"
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                        : "bg-rose-50 border-rose-200 text-rose-700"
+                    }`}
+                  >
+                    {modalMsg.kind === "ok" ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+                    <span>{modalMsg.text}</span>
+                  </div>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    onClick={handleSendReply}
+                    disabled={busy || !reply.trim()}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{busy ? "Saving..." : "Save Reply"}</span>
+                  </button>
                   <a
-                    href={`https://wa.me/${selectedTicket.handle.replace(/[^0-9]/g, "")}?text=Hello%20${encodeURIComponent(selectedTicket.name)},%20regarding%20your%20inquiry%20(${selectedTicket.id})%20on%20NexVPN:`}
+                    href={`mailto:${selectedTicket.email}?subject=${encodeURIComponent(`Re: ${selectedTicket.subject} (${selectedTicket.id})`)}&body=${encodeURIComponent(reply)}`}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors"
+                  >
+                    <Mail className="w-4 h-4" />
+                    <span>Reply by Email</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Direct Reply on WhatsApp if handle is phone number */}
+              {selectedTicket.handle && /\d{6,}/.test(selectedTicket.handle.replace(/[^0-9]/g, "")) && (
+                <div>
+                  <a
+                    href={`https://wa.me/${selectedTicket.handle.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
+                      `Hello ${selectedTicket.name}, regarding your inquiry (${selectedTicket.id}) on ${settings.siteName}:\n\n${reply}`
+                    )}`}
                     target="_blank"
                     rel="noreferrer"
                     className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors"
@@ -440,7 +483,7 @@ export default function AdminContactQueriesPage() {
               </button>
 
               <button
-                onClick={() => setSelectedTicket(null)}
+                onClick={() => setSelectedTicketId(null)}
                 className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs"
               >
                 Close

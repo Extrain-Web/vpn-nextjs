@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
+import { useSite } from "@/context/site-context";
 
 export type Currency = "USD" | "NGN";
 
@@ -9,7 +10,7 @@ interface CurrencyContextType {
   setCurrency: (currency: Currency) => void;
   toggleCurrency: () => void;
   symbol: string;
-  usdRate: number; // 1 USD = 1550 NGN
+  usdRate: number; // 1 USD = X NGN (managed in Admin → Website Settings)
   formatPrice: (ngn: number, usd?: number) => string;
   formatSecondary: (ngn: number, usd?: number) => string;
 }
@@ -17,14 +18,17 @@ interface CurrencyContextType {
 const CurrencyContext = createContext<CurrencyContextType | undefined>(undefined);
 
 export function CurrencyProvider({ children }: { children: React.ReactNode }) {
-  const [currency, setCurrencyState] = useState<Currency>("USD");
-  const usdRate = 1550; // Exchange rate
+  const { settings } = useSite();
+  const [currency, setCurrencyState] = useState<Currency>(settings.defaultCurrency);
+  const usdRate = settings.usdExchangeRate > 0 ? settings.usdExchangeRate : 1550;
 
-  // Load preferred currency from localStorage
+  // Load the visitor's preferred currency from localStorage after hydration
+  // (reading it during render would make server and client HTML differ).
   useEffect(() => {
     try {
       const saved = localStorage.getItem("app_currency");
       if (saved === "USD" || saved === "NGN") {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only preference, applied post-hydration
         setCurrencyState(saved);
       }
     } catch (e) {
@@ -54,14 +58,14 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
       const val = usd !== undefined ? usd : ngn / usdRate;
       return `$${val.toFixed(2)}`;
     } else {
-      return `₦${ngn.toLocaleString()}.00`;
+      return `₦${Math.round(ngn).toLocaleString()}.00`;
     }
   };
 
   // Secondary formatted string for small subtext
   const formatSecondary = (ngn: number, usd?: number): string => {
     if (currency === "USD") {
-      return `(₦${ngn.toLocaleString()})`;
+      return `(₦${Math.round(ngn).toLocaleString()})`;
     } else {
       const val = usd !== undefined ? usd : ngn / usdRate;
       return `($${val.toFixed(2)})`;

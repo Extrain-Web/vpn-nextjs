@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ShieldCheck,
   Mail,
   Lock,
   Eye,
@@ -13,9 +12,26 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import { useSite } from "@/context/site-context";
+import { LogoMark, BrandName } from "@/components/brand";
+import { api, errorMessage } from "@/lib/api-client";
+import type { SessionUser } from "@/lib/types";
+
+/** Only allow redirects back into this site (prevents open-redirects). */
+function safeNext(user: SessionUser): string {
+  const next = new URLSearchParams(window.location.search).get("next") || "";
+  if (next.startsWith("/") && !next.startsWith("//")) {
+    if (next.startsWith("/admin") && user.role !== "admin") return "/dashboard";
+    return next;
+  }
+  return user.role === "admin" ? "/admin" : "/dashboard";
+}
 
 export default function LoginPage() {
   const router = useRouter();
+  const { user, setUser } = useAuth();
+  const { settings } = useSite();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -23,51 +39,26 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleLogin = (e: React.FormEvent) => {
+  // Already signed in? Go straight to the right dashboard.
+  useEffect(() => {
+    if (user && !loading) router.replace(safeNext(user));
+  }, [user, loading, router]);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setLoading(true);
-
-    if (typeof window !== "undefined") {
-      localStorage.setItem("isLoggedIn", "true");
-    }
-
-    // Simulated login: admin credentials go to /admin, customers go to /dashboard
-    setTimeout(() => {
+    try {
+      const res = await api<{ user: SessionUser }>("/api/auth/login", {
+        body: { email, password, remember: rememberMe },
+      });
+      setUser(res.user);
+      // Full navigation so every server-rendered area picks up the new session.
+      window.location.assign(safeNext(res.user));
+    } catch (err) {
+      setError(errorMessage(err));
       setLoading(false);
-      const isRoleAdmin = email.toLowerCase().includes("admin");
-      if (typeof window !== "undefined") {
-        localStorage.setItem("user_role", isRoleAdmin ? "admin" : "customer");
-        localStorage.setItem("user_email", email);
-
-        if (isRoleAdmin) {
-          localStorage.setItem("user_name", "Admin Manager");
-        } else {
-          const storedUser = localStorage.getItem("current_user");
-          let parsedUser = storedUser ? JSON.parse(storedUser) : null;
-          if (parsedUser && parsedUser.email.toLowerCase() === email.toLowerCase()) {
-            localStorage.setItem("user_name", parsedUser.name);
-          } else {
-            const inferredName = email
-              .split("@")[0]
-              .replace(/[._]/g, " ")
-              .replace(/\b\w/g, (l) => l.toUpperCase());
-            localStorage.setItem("user_name", inferredName);
-          }
-
-          // Sync user wallet balance if previously saved
-          const userBal = localStorage.getItem(`wallet_${email}`);
-          if (userBal !== null) {
-            localStorage.setItem("user_wallet_balance", userBal);
-          }
-        }
-      }
-      if (isRoleAdmin) {
-        router.push("/admin");
-      } else {
-        router.push("/dashboard");
-      }
-    }, 600);
+    }
   };
 
   return (
@@ -77,11 +68,13 @@ export default function LoginPage() {
         {/* LOGO & HEADING */}
         <div className="text-center space-y-2">
           <Link href="/" className="inline-flex items-center gap-2 group">
-            <div className="w-11 h-11 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/25 group-hover:bg-blue-700 transition-colors">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+            <LogoMark
+              className="w-11 h-11 rounded-2xl"
+              iconClassName="w-6 h-6"
+              badgeClassName="bg-blue-600 text-white shadow-md shadow-blue-500/25 group-hover:bg-blue-700 transition-colors"
+            />
             <span className="text-2xl font-black tracking-tight text-slate-900">
-              Nex<span className="text-blue-600">VPN</span>
+              <BrandName />
             </span>
           </Link>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
@@ -128,7 +121,11 @@ export default function LoginPage() {
                   href="#forgot"
                   onClick={(e) => {
                     e.preventDefault();
-                    alert("Please contact our 24/7 WhatsApp or Telegram support desk to reset your password.");
+                    alert(
+                      `Please contact our 24/7 support desk to reset your password:\n\nWhatsApp: ${settings.whatsappNumber}${
+                        settings.supportEmail ? `\nEmail: ${settings.supportEmail}` : ""
+                      }`
+                    );
                   }}
                   className="text-xs font-semibold text-blue-600 hover:text-blue-700"
                 >

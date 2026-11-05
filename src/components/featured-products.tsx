@@ -3,12 +3,13 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Product } from "@/types/product";
-import { productsData } from "@/data/mock-products";
 import ProductModal from "@/components/product-modal";
 import { Eye, ArrowRight, Flame } from "lucide-react";
 
-export default function FeaturedProducts() {
+/** Optional "Hot & Best Selling" section. Pass the live catalog (e.g. from listPublicProducts()). */
+export default function FeaturedProducts({ products }: { products: Product[] }) {
   const [activeModalProduct, setActiveModalProduct] = useState<Product | null>(null);
+  const productsData = products;
 
   // Take the top 6 hot selling items
   const featuredItems = productsData.filter((p) => p.isPopular).slice(0, 6);

@@ -2,28 +2,31 @@
 
 import React from "react";
 import Link from "next/link";
-import { ShieldCheck, MessageCircle, Send, CheckCircle2 } from "lucide-react";
+import { MessageCircle, Send, CheckCircle2 } from "lucide-react";
+import { useSite } from "@/context/site-context";
+import { LogoMark, BrandName } from "@/components/brand";
 
 export default function Footer() {
+  const { settings, content } = useSite();
+  const year = new Date().getFullYear();
+
   return (
     <footer className="w-full bg-white border-t border-slate-200 pt-14 pb-10 text-slate-600">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        
+
         {/* 4-COLUMN FOOTER GRID */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          
+
           {/* COLUMN 1: BRAND OVERVIEW */}
           <div className="space-y-3.5">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
+              <LogoMark className="w-9 h-9 rounded-xl" iconClassName="w-5 h-5" badgeClassName="bg-blue-600 text-white shadow-xs" />
               <span className="text-xl font-bold tracking-tight text-slate-900">
-                Nex<span className="text-blue-600">VPN</span>
+                <BrandName />
               </span>
             </Link>
             <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-              Legit and trusted automated platform to buy verified VPN accounts, dedicated server access, and private proxies with instant delivery.
+              {content.footerAbout}
             </p>
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 pt-1">
               <CheckCircle2 className="w-4 h-4 text-emerald-500" />
@@ -83,7 +86,7 @@ export default function Footer() {
             <ul className="space-y-2 text-xs sm:text-sm text-slate-600">
               <li>
                 <Link href="/about" className="hover:text-blue-600 transition-colors">
-                  1-Hour Replacement Policy
+                  {settings.warrantyDurationHours}-Hour Replacement Policy
                 </Link>
               </li>
               <li>
@@ -114,7 +117,7 @@ export default function Footer() {
             </p>
             <div className="space-y-2 pt-1">
               <a
-                href="https://t.me"
+                href={settings.telegramChannel}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-blue-600 transition-colors"
@@ -123,7 +126,7 @@ export default function Footer() {
                 <span>Telegram Official Channel</span>
               </a>
               <a
-                href="https://wa.me"
+                href={settings.whatsappLink}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-emerald-600 transition-colors"
@@ -136,13 +139,13 @@ export default function Footer() {
 
         </div>
 
-        {/* BOTTOM COPYRIGHT (STATIC YEAR TO FIX PRERENDER ERROR) */}
+        {/* BOTTOM COPYRIGHT */}
         <div className="pt-8 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <div>
-            © 2026 NexVPN Store. All rights reserved.
+          <div suppressHydrationWarning>
+            © {year} {settings.siteName} Store. All rights reserved.
           </div>
           <div className="text-slate-400">
-            Secure Digital Delivery & Verified Logs Store
+            {settings.siteTagline}
           </div>
         </div>
 

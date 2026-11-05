@@ -1,27 +1,28 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import { Product } from "@/types/product";
-import { productsData, categoriesList } from "@/data/mock-products";
 import ProductModal from "@/components/product-modal";
 import { useCurrency } from "@/context/currency-context";
+import { useCatalog } from "@/hooks/use-catalog";
 import {
   Search,
   Filter,
   Eye,
-  CheckCircle2,
-  AlertTriangle,
   ArrowUpDown,
   X,
   SlidersHorizontal,
-  Flame,
-  Check,
-  ShieldCheck,
 } from "lucide-react";
 
-export default function CategoryProductFilter() {
+export default function CategoryProductFilter({
+  initialProducts,
+  categories,
+}: {
+  initialProducts: Product[];
+  categories: string[];
+}) {
   const { formatPrice, formatSecondary } = useCurrency();
-  const [allProducts, setAllProducts] = useState<Product[]>(productsData);
+  const { products: allProducts, categories: categoryNames, refresh } = useCatalog(initialProducts, categories);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
@@ -29,19 +30,7 @@ export default function CategoryProductFilter() {
   const [activeModalProduct, setActiveModalProduct] = useState<Product | null>(null);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_products_data");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setAllProducts(parsed);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+  const categoriesList = useMemo(() => ["All", ...categoryNames], [categoryNames]);
 
   // Compute category counts
   const categoryCounts = useMemo(() => {
@@ -54,7 +43,7 @@ export default function CategoryProductFilter() {
 
   // Filtered & Sorted products
   const filteredProducts = useMemo(() => {
-    let result = allProducts.filter((item) => {
+    const result = allProducts.filter((item) => {
       const matchesCategory =
         selectedCategory === "All" ||
         item.category.toLowerCase() === selectedCategory.toLowerCase();
@@ -79,12 +68,12 @@ export default function CategoryProductFilter() {
     }
 
     return result;
-  }, [selectedCategory, searchQuery, inStockOnly, sortBy]);
+  }, [allProducts, selectedCategory, searchQuery, inStockOnly, sortBy]);
 
   // Grouped products when "All" is active and no active search query
   const groupedCategories = useMemo(() => {
     if (selectedCategory !== "All") {
-      return [{ categoryName: selectedCategory, items: filteredProducts }];
+      return filteredProducts.length > 0 ? [{ categoryName: selectedCategory, items: filteredProducts }] : [];
     }
 
     const groups: { categoryName: string; items: Product[] }[] = [];
@@ -234,7 +223,7 @@ export default function CategoryProductFilter() {
                 <ArrowUpDown className="w-4 h-4 text-slate-400 shrink-0" />
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
+                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                   className="px-3 py-2 bg-slate-50 border border-slate-200 focus:border-blue-500 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:outline-none transition-all cursor-pointer"
                 >
                   <option value="featured">Sort: Featured</option>
@@ -254,6 +243,22 @@ export default function CategoryProductFilter() {
               </button>
             </div>
           </div>
+
+          {/* MOBILE PREFERENCES PANEL */}
+          {mobileFilterOpen && (
+            <div className="lg:hidden bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between animate-in fade-in duration-150">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Preferences</span>
+              <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-700 select-none">
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(e) => setInStockOnly(e.target.checked)}
+                  className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 accent-blue-600 cursor-pointer"
+                />
+                <span>In-Stock Only</span>
+              </label>
+            </div>
+          )}
 
           {/* ACTIVE FILTER HEADER */}
           <div className="flex items-center justify-between text-xs sm:text-sm text-slate-600">
@@ -396,8 +401,13 @@ export default function CategoryProductFilter() {
 
       {/* 3. PRODUCT PURCHASE / RULES MODAL */}
       <ProductModal
-        product={activeModalProduct}
+        product={
+          activeModalProduct
+            ? allProducts.find((p) => p.id === activeModalProduct.id) ?? activeModalProduct
+            : null
+        }
         onClose={() => setActiveModalProduct(null)}
+        onPurchased={refresh}
       />
     </div>
   );

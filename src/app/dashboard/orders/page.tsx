@@ -1,107 +1,30 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/context/currency-context";
+import { useSite } from "@/context/site-context";
+import { useApi } from "@/hooks/use-api";
+import { timeAgo } from "@/lib/format";
+import type { Order } from "@/lib/types";
 import {
-  FileText,
   Search,
   Key,
   Copy,
   CheckCircle2,
   Clock,
-  ShieldCheck,
-  ChevronRight,
-  ExternalLink,
-  MessageCircle,
-  AlertTriangle,
-  RefreshCw,
   ShoppingBag,
   LifeBuoy,
 } from "lucide-react";
 
-interface UserOrder {
-  id: string;
-  customerEmail: string;
-  customerContact: string;
-  productName: string;
-  quantity: number;
-  totalNGN: number;
-  totalUSD: number;
-  paymentMethod: string;
-  status: "Delivered" | "Processing" | "Replaced" | "Refunded";
-  timestamp: string;
-  credentials: string[];
-}
-
 export default function CustomerDashboardOrdersPage() {
-  const { formatPrice, formatSecondary, currency } = useCurrency();
-  const [orders, setOrders] = useState<UserOrder[]>([]);
+  const { formatPrice, formatSecondary } = useCurrency();
+  const { settings } = useSite();
+  const { data, loading, error } = useApi<{ orders: Order[] }>("/api/account/orders");
+  const orders = data?.orders ?? [];
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_orders");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setOrders(parsed);
-          return;
-        }
-      }
-
-      // Default sample orders for demonstration
-      const defaults: UserOrder[] = [
-        {
-          id: "ORD-1535",
-          customerEmail: "user@example.com",
-          customerContact: "+234 809 111 2233",
-          productName: "IP VANISH | 7 DAYS premium vpn 1 device",
-          quantity: 1,
-          totalNGN: 500,
-          totalUSD: 0.8,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "Just now",
-          credentials: ["ipvanish_user_890@nexvpn.store : Pass8472!#x"],
-        },
-        {
-          id: "ORD-9842",
-          customerEmail: "user@example.com",
-          customerContact: "+234 809 111 2233",
-          productName: "NordVPN | 1 MONTH Premium Account 1 Device",
-          quantity: 1,
-          totalNGN: 1650,
-          totalUSD: 1.05,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "10 minutes ago",
-          credentials: ["nord_user_991@nexvpn.store : SecurePass881#@nord"],
-        },
-        {
-          id: "ORD-9838",
-          customerEmail: "user@example.com",
-          customerContact: "+234 701 444 8899",
-          productName: "2010-2023 USA OLD GMAIL With Cookies",
-          quantity: 2,
-          totalNGN: 1900,
-          totalUSD: 1.22,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "2 hours ago",
-          credentials: [
-            "oldusgmail01@gmail.com : Pass2010#recovery",
-            "oldusgmail02@gmail.com : Pass2010#recovery",
-          ],
-        },
-      ];
-      setOrders(defaults);
-      localStorage.setItem("admin_orders", JSON.stringify(defaults));
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+  const warranty = `${settings.warrantyDurationHours}-Hour`;
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -131,7 +54,7 @@ export default function CustomerDashboardOrdersPage() {
             My Purchased Products & Logins
           </h1>
           <p className="text-sm text-slate-500 max-w-2xl mt-1">
-            Access delivered VPN credentials, copy account details, and monitor your 1-hour warranty guarantee.
+            Access delivered VPN credentials, copy account details, and monitor your {warranty.toLowerCase()} warranty guarantee.
           </p>
         </div>
 
@@ -164,14 +87,23 @@ export default function CustomerDashboardOrdersPage() {
       </div>
 
       {/* 3. ORDERS LIST */}
-      {filteredOrders.length === 0 ? (
+      {error && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-bold">{error}</div>
+      )}
+      {loading && orders.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-400">
+          Loading your orders...
+        </div>
+      ) : filteredOrders.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mx-auto">
             <Search className="w-6 h-6" />
           </div>
           <h3 className="text-base font-bold text-slate-900">No Orders Found</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            No orders match your search query. Try searching for a different keyword or browse our catalog.
+            {orders.length === 0
+              ? "You haven't purchased anything yet. Browse our catalog to get started."
+              : "No orders match your search query. Try searching for a different keyword or browse our catalog."}
           </p>
           <Link
             href="/products"
@@ -193,7 +125,7 @@ export default function CustomerDashboardOrdersPage() {
                   <span className="font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg">
                     {order.id}
                   </span>
-                  <span className="text-slate-500">Placed {order.timestamp}</span>
+                  <span className="text-slate-500">Placed {timeAgo(order.createdAt)}</span>
                   <span className="text-slate-300">•</span>
                   <span className="text-slate-500">Paid via {order.paymentMethod}</span>
                 </div>
@@ -203,12 +135,18 @@ export default function CustomerDashboardOrdersPage() {
                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
                       order.status === "Delivered"
                         ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : order.status === "Refunded"
+                        ? "bg-rose-50 text-rose-700 border border-rose-200"
                         : "bg-blue-50 text-blue-700 border border-blue-200"
                     }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        order.status === "Delivered" ? "bg-emerald-500" : "bg-blue-500"
+                        order.status === "Delivered"
+                          ? "bg-emerald-500"
+                          : order.status === "Refunded"
+                          ? "bg-rose-500"
+                          : "bg-blue-500"
                       }`}
                     />
                     <span>{order.status}</span>
@@ -285,7 +223,7 @@ export default function CustomerDashboardOrdersPage() {
                 <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-2 text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl font-medium">
                     <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>1-Hour Replacement Warranty Guaranteed</span>
+                    <span>{warranty} Replacement Warranty Guaranteed</span>
                   </div>
 
                   <Link
@@ -293,7 +231,7 @@ export default function CustomerDashboardOrdersPage() {
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors"
                   >
                     <LifeBuoy className="w-3.5 h-3.5" />
-                    <span>Issue with Account? Request 1-Hour Replacement</span>
+                    <span>Issue with Account? Request {warranty} Replacement</span>
                   </Link>
                 </div>
               </div>

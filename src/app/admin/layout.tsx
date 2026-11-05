@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ShieldCheck,
   LayoutDashboard,
   Sliders,
   ShoppingBag,
@@ -18,7 +17,13 @@ import {
   MessageSquare,
   ChevronRight,
   ArrowLeft,
+  Users,
+  LayoutTemplate,
+  ShieldAlert,
 } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import { useSite } from "@/context/site-context";
+import { LogoMark, BrandName } from "@/components/brand";
 
 export default function AdminLayout({
   children,
@@ -27,14 +32,18 @@ export default function AdminLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { user, isAdmin, logout } = useAuth();
+  const { settings } = useSite();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
+  // Only administrators may use the CMS (the API enforces this too).
+  useEffect(() => {
+    if (!user) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+  }, [user, router, pathname]);
+
   const handleAdminLogout = () => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("isLoggedIn", "false");
-    }
     setMobileSidebarOpen(false);
-    router.push("/");
+    logout();
   };
 
   const adminNav = [
@@ -44,12 +53,46 @@ export default function AdminLayout({
     { name: "Orders & Delivery", href: "/admin/orders", icon: FileText },
     { name: "Contact Inquiries", href: "/admin/queries", icon: MessageSquare, badge: "Live" },
     { name: "Wallet Deposits", href: "/admin/deposits", icon: CreditCard },
+    { name: "Customers", href: "/admin/users", icon: Users },
+    { name: "Pages & Content", href: "/admin/content", icon: LayoutTemplate, badge: "CMS" },
     { name: "Website Settings", href: "/admin/settings", icon: Settings },
   ];
 
   const currentNav = adminNav.find((item) => item.href === pathname) || {
     name: "Dashboard Overview",
   };
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-100/90 flex items-center justify-center">
+        <span className="w-6 h-6 border-2 border-blue-600/30 border-t-blue-600 rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="min-h-screen bg-slate-100/90 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-sm p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-black text-slate-900">Administrator Access Required</h1>
+          <p className="text-sm text-slate-500">
+            You are signed in as <strong className="text-slate-800">{user.email}</strong>, which is a customer account.
+          </p>
+          <div className="flex items-center justify-center gap-2.5 pt-2">
+            <Link href="/dashboard" className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm">
+              Go to My Dashboard
+            </Link>
+            <button onClick={handleAdminLogout} className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm cursor-pointer">
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-100/90 flex flex-col lg:flex-row text-slate-800 font-sans">
@@ -60,13 +103,11 @@ export default function AdminLayout({
           
           {/* ADMIN BRAND HEADER */}
           <div className="flex items-center gap-3 pb-4 border-b border-slate-800">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+            <LogoMark className="w-10 h-10 rounded-xl" iconClassName="w-6 h-6" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-lg font-black text-white tracking-tight">
-                  Nex<span className="text-blue-400">VPN</span>
+                  <BrandName highlightClassName="text-blue-400" />
                 </span>
                 <span className="text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30 px-1.5 py-0.2 rounded uppercase">
                   CMS
@@ -143,10 +184,8 @@ export default function AdminLayout({
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-4 border-b border-slate-800">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <span className="font-black text-white text-base">NexVPN Admin</span>
+                  <LogoMark className="w-8 h-8 rounded-lg" iconClassName="w-5 h-5" badgeClassName="bg-blue-600 text-white" />
+                  <span className="font-black text-white text-base">{settings.siteName} Admin</span>
                 </div>
                 <button
                   onClick={() => setMobileSidebarOpen(false)}

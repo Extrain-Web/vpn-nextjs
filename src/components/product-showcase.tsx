@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import { Product } from "@/types/product";
-import { productsData, categoriesList } from "@/data/mock-products";
 import ProductModal from "@/components/product-modal";
 import { useCurrency } from "@/context/currency-context";
+import { useCatalog } from "@/hooks/use-catalog";
 import {
   LayoutGrid,
   ChevronDown,
@@ -14,29 +14,21 @@ import {
   Check,
 } from "lucide-react";
 
-export default function ProductShowcase() {
+export default function ProductShowcase({
+  initialProducts,
+  categories,
+}: {
+  initialProducts: Product[];
+  categories: string[];
+}) {
   const { formatPrice, formatSecondary } = useCurrency();
-  const [mounted, setMounted] = useState(false);
-  const [allProducts, setAllProducts] = useState<Product[]>(productsData);
+  const { products: allProducts, categories: categoryNames, refresh } = useCatalog(initialProducts, categories);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeModalProduct, setActiveModalProduct] = useState<Product | null>(null);
 
-  useEffect(() => {
-    setMounted(true);
-    try {
-      const stored = localStorage.getItem("admin_products_data");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setAllProducts(parsed);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+  const categoriesList = useMemo(() => ["All", ...categoryNames], [categoryNames]);
 
   // Filter products based on search and category
   const filteredProducts = useMemo(() => {
@@ -55,7 +47,7 @@ export default function ProductShowcase() {
   // Group products by category when "All" is selected
   const groupedCategories = useMemo(() => {
     if (selectedCategory !== "All") {
-      return [{ categoryName: selectedCategory, items: filteredProducts }];
+      return filteredProducts.length > 0 ? [{ categoryName: selectedCategory, items: filteredProducts }] : [];
     }
 
     const groups: { categoryName: string; items: Product[] }[] = [];
@@ -73,13 +65,18 @@ export default function ProductShowcase() {
     return groups;
   }, [filteredProducts, selectedCategory]);
 
+  // Keep the open modal in sync with fresh stock numbers
+  const modalProduct = activeModalProduct
+    ? allProducts.find((p) => p.id === activeModalProduct.id) ?? activeModalProduct
+    : null;
+
   return (
-    <section className="w-full py-8 sm:py-12" id="products" suppressHydrationWarning>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8" suppressHydrationWarning>
-        
+    <section className="w-full py-8 sm:py-12" id="products">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+
         {/* 1. TOP BAR: CATEGORY DROPDOWN BUTTON & SEARCH */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 relative z-30">
-          
+
           {/* CATEGORY DROPDOWN TRIGGER BUTTON */}
           <div className="relative">
             <button
@@ -168,10 +165,10 @@ export default function ProductShowcase() {
 
         {/* 2. MODERN PRODUCT CARDS GRID (GROUPED BY CATEGORY) */}
         {groupedCategories.length > 0 ? (
-          <div className="space-y-10" suppressHydrationWarning>
+          <div className="space-y-10">
             {groupedCategories.map((group, gIdx) => (
               <div key={gIdx} className="space-y-4">
-                
+
                 {/* CATEGORY SECTION HEADER */}
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                   <h3 className="text-base sm:text-lg font-black text-slate-900 uppercase tracking-tight flex items-center gap-2">
@@ -285,8 +282,9 @@ export default function ProductShowcase() {
 
       {/* 3. PRODUCT MODAL */}
       <ProductModal
-        product={activeModalProduct}
+        product={modalProduct}
         onClose={() => setActiveModalProduct(null)}
+        onPurchased={refresh}
       />
     </section>
   );

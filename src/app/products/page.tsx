@@ -1,8 +1,24 @@
-import React from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import CategoryProductFilter from "@/components/category-product-filter";
+import ProductsSkeleton from "@/components/products-skeleton";
 import Footer from "@/components/footer";
-import { ChevronRight, ShieldCheck, Filter } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { listCategories, listPublicProducts } from "@/lib/server/catalog";
+
+async function CategoriesBadge() {
+  await connection();
+  const count = listCategories().length;
+  return <span>{count} {count === 1 ? "Category" : "Categories"} Available</span>;
+}
+
+async function ProductsCatalog() {
+  await connection();
+  const products = listPublicProducts();
+  const categories = listCategories().map((c) => c.name);
+  return <CategoryProductFilter initialProducts={products} categories={categories} />;
+}
 
 export default function ProductsPage() {
   return (
@@ -32,7 +48,9 @@ export default function ProductsPage() {
 
               <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold self-start sm:self-auto shrink-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>11 Categories Available</span>
+                <Suspense fallback={<span>Live Inventory</span>}>
+                  <CategoriesBadge />
+                </Suspense>
               </div>
             </div>
           </div>
@@ -40,7 +58,9 @@ export default function ProductsPage() {
 
         {/* DEDICATED CATEGORY-WISE FILTER SYSTEM */}
         <div className="py-6 sm:py-10">
-          <CategoryProductFilter />
+          <Suspense fallback={<ProductsSkeleton />}>
+            <ProductsCatalog />
+          </Suspense>
         </div>
       </div>
 

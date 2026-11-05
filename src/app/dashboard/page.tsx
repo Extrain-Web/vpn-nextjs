@@ -1,8 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/context/currency-context";
+import { useAuth } from "@/context/auth-context";
+import { useSite } from "@/context/site-context";
+import { useApi } from "@/hooks/use-api";
+import { api, errorMessage } from "@/lib/api-client";
+import { timeAgo } from "@/lib/format";
+import type { Order } from "@/lib/types";
 import {
   Wallet,
   ShoppingBag,
@@ -10,106 +16,27 @@ import {
   Copy,
   CheckCircle2,
   Clock,
-  ShieldCheck,
   ChevronRight,
-  ExternalLink,
-  MessageCircle,
   PlusCircle,
   ArrowRight,
   Sparkles,
   Headphones,
-  Sliders,
-  DollarSign,
-  TrendingUp,
 } from "lucide-react";
-
-interface CustomerOrder {
-  id: string;
-  customerEmail: string;
-  customerContact: string;
-  productName: string;
-  quantity: number;
-  totalNGN: number;
-  totalUSD: number;
-  paymentMethod: string;
-  status: "Delivered" | "Processing" | "Replaced" | "Refunded";
-  timestamp: string;
-  credentials: string[];
-}
 
 export default function CustomerDashboardPage() {
   const { formatPrice, formatSecondary, currency } = useCurrency();
-  const [balanceNGN, setBalanceNGN] = useState<number>(25000);
-  const [userName, setUserName] = useState<string>("User");
-  const [userEmail, setUserEmail] = useState<string>("user@example.com");
-  const [userPhone, setUserPhone] = useState<string>("");
-  const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const { user, setBalance } = useAuth();
+  const { settings } = useSite();
+  const { data, loading } = useApi<{ orders: Order[] }>("/api/account/orders");
+  const orders = data?.orders ?? [];
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [demoAdded, setDemoAdded] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
 
-  useEffect(() => {
-    try {
-      const savedName = localStorage.getItem("user_name");
-      if (savedName) setUserName(savedName);
-      const savedEmail = localStorage.getItem("user_email");
-      if (savedEmail) setUserEmail(savedEmail);
-      const savedPhone = localStorage.getItem("user_phone");
-      if (savedPhone) setUserPhone(savedPhone);
-
-      const savedBalance = localStorage.getItem("user_wallet_balance");
-      if (savedBalance !== null) {
-        setBalanceNGN(parseFloat(savedBalance));
-      } else {
-        localStorage.setItem("user_wallet_balance", "25000");
-        setBalanceNGN(25000);
-      }
-
-      const storedOrders = localStorage.getItem("admin_orders");
-      if (storedOrders) {
-        const parsed = JSON.parse(storedOrders);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setOrders(parsed);
-          return;
-        }
-      }
-
-      const defaultOrders: CustomerOrder[] = [
-        {
-          id: "ORD-9842",
-          customerEmail: "user@example.com",
-          customerContact: "+234 809 111 2233",
-          productName: "NordVPN | 1 MONTH Premium Account 1 Device",
-          quantity: 1,
-          totalNGN: 1650,
-          totalUSD: 1.05,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "10 minutes ago",
-          credentials: ["nord_user_991@nexvpn.store : SecurePass881#@nord"],
-        },
-        {
-          id: "ORD-9838",
-          customerEmail: "user@example.com",
-          customerContact: "+234 701 444 8899",
-          productName: "2010-2023 USA OLD GMAIL With Cookies",
-          quantity: 2,
-          totalNGN: 1900,
-          totalUSD: 1.22,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "2 hours ago",
-          credentials: [
-            "oldusgmail01@gmail.com : Pass2010#recovery",
-            "oldusgmail02@gmail.com : Pass2010#recovery",
-          ],
-        },
-      ];
-      setOrders(defaultOrders);
-      localStorage.setItem("admin_orders", JSON.stringify(defaultOrders));
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+  const balanceNGN = user?.balanceNGN ?? 0;
+  const userName = user?.name ?? "User";
+  const userEmail = user?.email ?? "";
+  const warranty = `${settings.warrantyDurationHours}-Hour`;
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -117,15 +44,15 @@ export default function CustomerDashboardPage() {
     setTimeout(() => setCopiedKey(null), 2500);
   };
 
-  const handleAddDemoFunds = (amount: number) => {
-    const newBal = balanceNGN + amount;
-    setBalanceNGN(newBal);
+  const handleAddDemoFunds = async (amount: number) => {
+    setDemoError(null);
     try {
-      localStorage.setItem("user_wallet_balance", newBal.toString());
+      const res = await api<{ balanceNGN: number }>("/api/account/demo-topup", { body: { amountNGN: amount } });
+      setBalance(res.balanceNGN);
       setDemoAdded(true);
       setTimeout(() => setDemoAdded(false), 3000);
     } catch (e) {
-      console.error(e);
+      setDemoError(errorMessage(e));
     }
   };
 
@@ -143,8 +70,8 @@ export default function CustomerDashboardPage() {
     },
     {
       title: "Delivered Products",
-      value: `${orders.length} Items`,
-      subtext: "Instant 0s delivery",
+      value: !data ? "—" : `${orders.length} ${orders.length === 1 ? "Order" : "Orders"}`,
+      subtext: !data ? "Loading..." : `${orders.reduce((n, o) => n + o.credentials.length, 0)} credentials delivered`,
       icon: ShoppingBag,
       color: "bg-blue-50 text-blue-600 border-blue-200",
       actionText: "View Logins",
@@ -152,7 +79,7 @@ export default function CustomerDashboardPage() {
     },
     {
       title: "Replacement Guarantee",
-      value: "1-Hour Policy",
+      value: `${warranty} Policy`,
       subtext: "Guaranteed replacement",
       icon: Clock,
       color: "bg-amber-50 text-amber-600 border-amber-200",
@@ -166,13 +93,13 @@ export default function CustomerDashboardPage() {
       icon: Headphones,
       color: "bg-purple-50 text-purple-600 border-purple-200",
       actionText: "Live Chat",
-      actionHref: "https://wa.me",
+      actionHref: settings.whatsappLink,
     },
   ];
 
   return (
     <div className="space-y-6 w-full pb-8">
-      
+
       {/* 1. TOP WELCOME & SUMMARY BANNER (SAME STYLE AS ADMIN OVERVIEW) */}
       <div className="p-4 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -184,19 +111,21 @@ export default function CustomerDashboardPage() {
             Welcome back, <span className="text-blue-600">{userName}</span>!
           </h1>
           <p className="text-sm text-slate-500 max-w-xl">
-            Account: <strong className="text-slate-800">{userEmail}</strong> • Manage your verified VPN licenses, wallet balance, on-screen credentials, and 1-hour warranty replacements.
+            Account: <strong className="text-slate-800">{userEmail}</strong> • Manage your verified VPN licenses, wallet balance, on-screen credentials, and {warranty.toLowerCase()} warranty replacements.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            onClick={() => handleAddDemoFunds(10000)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
-            title="Add ₦10,000 for instant testing"
-          >
-            <PlusCircle className="w-4 h-4 text-emerald-600" />
-            <span>+ ₦10k Demo Balance</span>
-          </button>
+          {settings.demoTopupEnabled && (
+            <button
+              onClick={() => handleAddDemoFunds(10000)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+              title="Add ₦10,000 for instant testing"
+            >
+              <PlusCircle className="w-4 h-4 text-emerald-600" />
+              <span>+ ₦10k Demo Balance</span>
+            </button>
+          )}
 
           <Link
             href="/products"
@@ -218,11 +147,17 @@ export default function CustomerDashboardPage() {
           <span className="text-xs text-emerald-600 font-semibold">Updated</span>
         </div>
       )}
+      {demoError && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-bold">
+          {demoError}
+        </div>
+      )}
 
       {/* 2. STATS 4-COLUMN CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {stats.map((st, idx) => {
           const Icon = st.icon;
+          const external = st.actionHref.startsWith("http");
           return (
             <div
               key={idx}
@@ -249,6 +184,8 @@ export default function CustomerDashboardPage() {
               <div className="pt-2 border-t border-slate-100">
                 <Link
                   href={st.actionHref}
+                  target={external ? "_blank" : undefined}
+                  rel={external ? "noreferrer" : undefined}
                   className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700"
                 >
                   <span>{st.actionText}</span>
@@ -277,7 +214,7 @@ export default function CustomerDashboardPage() {
               <div className="text-xs text-slate-400 flex flex-wrap items-center gap-2">
                 <span>Order: <strong className="text-slate-200">{latestOrder.id}</strong></span>
                 <span>•</span>
-                <span>Delivered {latestOrder.timestamp}</span>
+                <span>Delivered {timeAgo(latestOrder.createdAt)}</span>
                 <span>•</span>
                 <span className="text-emerald-400 font-bold">{formatPrice(latestOrder.totalNGN, latestOrder.totalUSD)}</span>
               </div>
@@ -286,7 +223,7 @@ export default function CustomerDashboardPage() {
             <div className="flex items-center gap-2 self-start sm:self-auto">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Delivered Active</span>
+                <span>{latestOrder.status === "Refunded" ? "Refunded" : "Delivered Active"}</span>
               </span>
             </div>
           </div>
@@ -328,7 +265,7 @@ export default function CustomerDashboardPage() {
           <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs relative z-10">
             <div className="flex items-center gap-2 text-amber-300">
               <Clock className="w-4 h-4 text-amber-400" />
-              <span>1-Hour Replacement Warranty Active. Test credentials immediately.</span>
+              <span>{warranty} Replacement Warranty Active. Test credentials immediately.</span>
             </div>
 
             <Link
@@ -368,7 +305,7 @@ export default function CustomerDashboardPage() {
           },
           {
             title: "Support Desk",
-            desc: "1-Hour warranty replacement support",
+            desc: `${warranty} warranty replacement support`,
             href: "/dashboard/support",
             icon: Headphones,
             color: "text-amber-600 bg-amber-50 border-amber-200",
@@ -431,6 +368,21 @@ export default function CustomerDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+              {loading && orders.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-xs text-slate-400">Loading your orders...</td>
+                </tr>
+              )}
+              {!loading && orders.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
+                    No purchases yet.{" "}
+                    <Link href="/products" className="font-bold text-blue-600 hover:underline">
+                      Browse products →
+                    </Link>
+                  </td>
+                </tr>
+              )}
               {orders.slice(0, 4).map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-4 sm:px-6 font-mono font-bold text-blue-600">
@@ -450,12 +402,18 @@ export default function CustomerDashboardPage() {
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
                         item.status === "Delivered"
                           ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          : item.status === "Refunded"
+                          ? "bg-rose-50 text-rose-700 border border-rose-200"
                           : "bg-purple-50 text-purple-700 border border-purple-200"
                       }`}
                     >
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
-                          item.status === "Delivered" ? "bg-emerald-500" : "bg-purple-500"
+                          item.status === "Delivered"
+                            ? "bg-emerald-500"
+                            : item.status === "Refunded"
+                            ? "bg-rose-500"
+                            : "bg-purple-500"
                         }`}
                       />
                       <span>{item.status}</span>

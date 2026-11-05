@@ -1,116 +1,72 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
+import React, { useState } from "react";
 import {
-  Headphones,
-  LifeBuoy,
   Clock,
-  ShieldCheck,
   Send,
   MessageCircle,
-  AlertTriangle,
   CheckCircle2,
   ExternalLink,
-  ChevronRight,
-  FileQuestion,
-  HelpCircle,
-  Key,
+  AlertCircle,
 } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import { useSite } from "@/context/site-context";
+import { useApi } from "@/hooks/use-api";
+import { api, errorMessage } from "@/lib/api-client";
+import { timeAgo } from "@/lib/format";
+import type { Inquiry, Order } from "@/lib/types";
 
-interface QueryItem {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  subject: string;
-  message: string;
-  timestamp: string;
-  status: "New" | "Replied" | "Resolved";
+/** Customer-facing label for a ticket's state. */
+function ticketStatus(t: Inquiry): "New" | "In Review" | "Replied" | "Resolved" {
+  if (t.status === "Resolved") return "Resolved";
+  if (t.adminReply) return "Replied";
+  return t.status === "In Review" ? "In Review" : "New";
 }
 
 export default function CustomerDashboardSupportPage() {
-  const [orders, setOrders] = useState<any[]>([]);
-  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
+  const { user } = useAuth();
+  const { settings } = useSite();
+  const warranty = `${settings.warrantyDurationHours}-Hour`;
+  const { data: orderData } = useApi<{ orders: Order[] }>("/api/account/orders");
+  const { data: ticketData, setData: setTicketData, loading: ticketsLoading } =
+    useApi<{ tickets: Inquiry[] }>("/api/account/tickets");
+  const orders = orderData?.orders;
+  const myTickets = ticketData?.tickets ?? [];
+
+  // null = not chosen yet → default to the order passed from "My Orders" (?orderId=...) or the latest one
+  const [chosenOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const orderParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("orderId") : null;
+  const selectedOrderId =
+    chosenOrderId ?? (orders?.find((o) => o.id === orderParam)?.id || orders?.[0]?.id || "");
   const [issueType, setIssueType] = useState<string>("Invalid Login Credentials");
   const [message, setMessage] = useState<string>("");
-  const [email, setEmail] = useState<string>("user@example.com");
-  const [phone, setPhone] = useState<string>("+234 809 111 2233");
+  const [email, setEmail] = useState<string>(user?.email ?? "");
+  const [phone, setPhone] = useState<string>(user?.phone ?? "");
   const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
-  const [myTickets, setMyTickets] = useState<QueryItem[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  useEffect(() => {
-    try {
-      const storedOrders = localStorage.getItem("admin_orders");
-      if (storedOrders) {
-        const parsed = JSON.parse(storedOrders);
-        setOrders(parsed);
-        if (parsed.length > 0) {
-          setSelectedOrderId(parsed[0].id);
-        }
-      }
-
-      const storedQueries = localStorage.getItem("contact_queries");
-      if (storedQueries) {
-        setMyTickets(JSON.parse(storedQueries));
-      } else {
-        const defaultTicket: QueryItem = {
-          id: "TKT-108",
-          name: "User Account",
-          email: "user@example.com",
-          phone: "+234 809 111 2233",
-          subject: "1-Hour Warranty Claim: NordVPN Renewal",
-          message: "Account login confirmed working, warranty verified.",
-          timestamp: "Today, 11:30 AM",
-          status: "Resolved",
-        };
-        setMyTickets([defaultTicket]);
-        localStorage.setItem("contact_queries", JSON.stringify([defaultTicket]));
-      }
-
-      const savedEmail = localStorage.getItem("user_email");
-      if (savedEmail) setEmail(savedEmail);
-      const savedPhone = localStorage.getItem("user_phone");
-      if (savedPhone) setPhone(savedPhone);
-
-      // Read query param if passed e.g. ?orderId=ORD-1535
-      if (typeof window !== "undefined") {
-        const params = new URLSearchParams(window.location.search);
-        const orderParam = params.get("orderId");
-        if (orderParam) {
-          setSelectedOrderId(orderParam);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
-
-  const handleSubmitTicket = (e: React.FormEvent) => {
+  const handleSubmitTicket = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!message.trim()) {
-      alert("Please describe your issue.");
+      setFormError("Please describe your issue.");
       return;
     }
-
-    const newTicket: QueryItem = {
-      id: `TKT-${Math.floor(100 + Math.random() * 900)}`,
-      name: "Customer Portal User",
-      email: email.trim(),
-      phone: phone.trim(),
-      subject: `1-Hour Warranty Claim [${selectedOrderId || "General"}]: ${issueType}`,
-      message: message.trim(),
-      timestamp: "Just now",
-      status: "New",
-    };
-
-    const updated = [newTicket, ...myTickets];
-    setMyTickets(updated);
-    localStorage.setItem("contact_queries", JSON.stringify(updated));
-
-    setSubmitSuccess(true);
-    setMessage("");
-    setTimeout(() => setSubmitSuccess(false), 5000);
+    setSubmitting(true);
+    try {
+      const res = await api<{ ticket: Inquiry }>("/api/account/tickets", {
+        body: { orderId: selectedOrderId, issueType, message: message.trim(), email: email.trim(), phone: phone.trim() },
+      });
+      setTicketData({ tickets: [res.ticket, ...myTickets] });
+      setSubmitSuccess(true);
+      setMessage("");
+      setTimeout(() => setSubmitSuccess(false), 5000);
+    } catch (err) {
+      setFormError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -120,10 +76,10 @@ export default function CustomerDashboardSupportPage() {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold mb-1">
             <Clock className="w-3.5 h-3.5" />
-            <span>Guaranteed 1-Hour Replacement Protection</span>
+            <span>Guaranteed {warranty} Replacement Protection</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            Support & 1-Hour Warranty Desk
+            Support & {warranty} Warranty Desk
           </h1>
           <p className="text-sm text-slate-500 max-w-xl mt-1">
             Need help with your VPN account or instant replacement for delivered credentials? Submit a ticket or message our 24/7 care team.
@@ -132,7 +88,7 @@ export default function CustomerDashboardSupportPage() {
 
         <div className="flex items-center gap-3 shrink-0">
           <a
-            href="https://wa.me"
+            href={settings.whatsappLink}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all active:scale-95"
@@ -146,7 +102,7 @@ export default function CustomerDashboardSupportPage() {
       {/* 2. THREE CONTACT CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <a
-          href="https://wa.me"
+          href={settings.whatsappLink}
           target="_blank"
           rel="noopener noreferrer"
           className="p-5 bg-white hover:bg-emerald-50/50 rounded-2xl border border-slate-200 hover:border-emerald-300 shadow-xs transition-all group flex items-start gap-3.5"
@@ -167,7 +123,7 @@ export default function CustomerDashboardSupportPage() {
         </a>
 
         <a
-          href="https://t.me"
+          href={settings.telegramChannel}
           target="_blank"
           rel="noopener noreferrer"
           className="p-5 bg-white hover:bg-sky-50/50 rounded-2xl border border-slate-200 hover:border-sky-300 shadow-xs transition-all group flex items-start gap-3.5"
@@ -193,10 +149,10 @@ export default function CustomerDashboardSupportPage() {
           </div>
           <div>
             <h4 className="text-sm font-bold text-slate-900">
-              1-Hour Warranty Rule
+              {warranty} Warranty Rule
             </h4>
             <p className="text-xs text-slate-500 mt-0.5">
-              Valid for 60 minutes from time of purchase.
+              Valid for {settings.warrantyDurationHours * 60} minutes from time of purchase.
             </p>
             <span className="text-[11px] font-bold text-purple-600 mt-2 block">
               100% Free Replacement
@@ -209,7 +165,7 @@ export default function CustomerDashboardSupportPage() {
       <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-7 shadow-xs space-y-6">
         <div>
           <h3 className="text-base sm:text-lg font-black text-slate-900">
-            Submit 1-Hour Replacement / Support Ticket
+            Submit {warranty} Replacement / Support Ticket
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             If your purchased login is incorrect or locked, submit your request here. Our admin team will investigate immediately.
@@ -227,15 +183,12 @@ export default function CustomerDashboardSupportPage() {
                 onChange={(e) => setSelectedOrderId(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold"
               >
-                {orders.length === 0 ? (
-                  <option value="">No recent orders found</option>
-                ) : (
-                  orders.map((ord) => (
-                    <option key={ord.id} value={ord.id}>
-                      {ord.id} — {ord.productName}
-                    </option>
-                  ))
-                )}
+                <option value="">General question (no order)</option>
+                {(orders ?? []).map((ord) => (
+                  <option key={ord.id} value={ord.id}>
+                    {ord.id} — {ord.productName}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -298,13 +251,21 @@ export default function CustomerDashboardSupportPage() {
             </div>
           </div>
 
+          {formError && (
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs sm:text-sm font-bold flex items-center gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between pt-2">
             <button
               type="submit"
-              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
+              disabled={submitting}
+              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-60"
             >
               <Send className="w-4 h-4" />
-              <span>Submit Warranty Claim Ticket</span>
+              <span>{submitting ? "Submitting..." : "Submit Warranty Claim Ticket"}</span>
             </button>
           </div>
 
@@ -344,41 +305,62 @@ export default function CustomerDashboardSupportPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-              {myTickets.map((t) => (
-                <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3.5 px-4 sm:px-6 font-mono font-bold text-blue-600">
-                    {t.id}
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">
-                    {t.subject}
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 text-slate-500 text-xs">
-                    {t.timestamp}
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 text-right">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
-                        t.status === "Resolved"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : t.status === "Replied"
-                          ? "bg-blue-50 text-blue-700 border border-blue-200"
-                          : "bg-amber-50 text-amber-700 border border-amber-200"
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          t.status === "Resolved"
-                            ? "bg-emerald-500"
-                            : t.status === "Replied"
-                            ? "bg-blue-500"
-                            : "bg-amber-500"
-                        }`}
-                      />
-                      <span>{t.status}</span>
-                    </span>
+              {ticketsLoading && myTickets.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-xs text-slate-400">Loading tickets...</td>
+                </tr>
+              )}
+              {!ticketsLoading && myTickets.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-xs text-slate-500">
+                    You have not submitted any tickets yet.
                   </td>
                 </tr>
-              ))}
+              )}
+              {myTickets.map((t) => {
+                const status = ticketStatus(t);
+                return (
+                  <tr key={t.id} className="hover:bg-slate-50/80 transition-colors align-top">
+                    <td className="py-3.5 px-4 sm:px-6 font-mono font-bold text-blue-600">
+                      {t.id}
+                    </td>
+                    <td className="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">
+                      {t.subject}
+                      {t.adminReply && (
+                        <div className="mt-1.5 p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-medium text-blue-900 leading-relaxed whitespace-pre-wrap">
+                          <span className="font-bold">Support reply: </span>
+                          {t.adminReply}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4 sm:px-6 text-slate-500 text-xs whitespace-nowrap">
+                      {timeAgo(t.createdAt)}
+                    </td>
+                    <td className="py-3.5 px-4 sm:px-6 text-right">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
+                          status === "Resolved"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : status === "Replied"
+                            ? "bg-blue-50 text-blue-700 border border-blue-200"
+                            : "bg-amber-50 text-amber-700 border border-amber-200"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            status === "Resolved"
+                              ? "bg-emerald-500"
+                              : status === "Replied"
+                              ? "bg-blue-500"
+                              : "bg-amber-500"
+                          }`}
+                        />
+                        <span>{status}</span>
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
