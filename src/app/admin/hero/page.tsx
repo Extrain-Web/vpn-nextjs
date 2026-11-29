@@ -3,6 +3,9 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { api, errorMessage } from "@/lib/api";
+import { DEFAULT_HERO_SLIDES } from "@/lib/defaults";
+import type { HeroSlide } from "@/types/store";
 import {
   Sliders,
   Image as ImageIcon,
@@ -19,76 +22,19 @@ export default function AdminHeroCMSPage() {
   const [selectedSlideId, setSelectedSlideId] = useState<number>(1);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
 
-  // Editable slides state
-  const [slides, setSlides] = useState([
-    {
-      id: 1,
-      badgeText: "Ultra-Fast 10 Gbps Bandwidth",
-      title: "High Speed Dedicated",
-      highlightText: "VPN Servers & Proxies",
-      description:
-        "Unlock ultra-low ping for smooth gaming, seamless 4K streaming, and 100% anonymous browsing across 50+ global server locations.",
-      primaryBtnText: "Explore Products",
-      primaryBtnHref: "/products",
-      secondaryBtnText: "View Locations",
-      secondaryBtnHref: "/about",
-      imageUrl:
-        "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1920&q=85",
-      stat1Value: "99.9%",
-      stat1Label: "Uptime Rate",
-      stat2Value: "15ms",
-      stat2Label: "Average Ping",
-    },
-    {
-      id: 2,
-      badgeText: "Verified Premium Accounts",
-      title: "Top-Tier Paid VPNs &",
-      highlightText: "Static Residential IPs",
-      description:
-        "Instant stock of verified NordVPN, ExpressVPN, IPVanish accounts, and dedicated USA/UK private proxies with maximum confidentiality.",
-      primaryBtnText: "Buy VPN Accounts",
-      primaryBtnHref: "/products",
-      secondaryBtnText: "How It Works",
-      secondaryBtnHref: "/about",
-      imageUrl:
-        "https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=1920&q=85",
-      stat1Value: "256-Bit AES",
-      stat1Label: "Security",
-      stat2Value: "Strict No-Logs",
-      stat2Label: "Privacy",
-    },
-    {
-      id: 3,
-      badgeText: "Instant Delivery System",
-      title: "Automated 24/7 Delivery &",
-      highlightText: "Replacement Guarantee",
-      description:
-        "Pay securely using bKash, Nagad, or Crypto. Receive your verified VPN credentials and config keys instantly with 1-hour warranty.",
-      primaryBtnText: "Get Started Now",
-      primaryBtnHref: "/register",
-      secondaryBtnText: "Contact Support",
-      secondaryBtnHref: "/contact",
-      imageUrl:
-        "https://images.unsplash.com/photo-1544197150-b99a580bb7a8?auto=format&fit=crop&w=1920&q=85",
-      stat1Value: "Instant 0s",
-      stat1Label: "Delivery",
-      stat2Value: "1-Hour Policy",
-      stat2Label: "Warranty",
-    },
-  ]);
+  // Editable slides state (loaded from the database)
+  const [slides, setSlides] = useState<HeroSlide[]>(DEFAULT_HERO_SLIDES);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_hero_slides");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setSlides(parsed);
+    api<{ slides: HeroSlide[] }>("/api/hero")
+      .then(({ slides }) => {
+        if (Array.isArray(slides) && slides.length > 0) {
+          setSlides(slides);
+          setSelectedSlideId(slides[0].id);
         }
-      }
-    } catch (e) {
-      console.error(e);
-    }
+      })
+      .catch((e) => alert(errorMessage(e)));
   }, []);
 
   const currentSlide = slides.find((s) => s.id === selectedSlideId) || slides[0];
@@ -99,15 +45,19 @@ export default function AdminHeroCMSPage() {
     );
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
-      localStorage.setItem("admin_hero_slides", JSON.stringify(slides));
+      const res = await api<{ slides: HeroSlide[] }>("/api/admin/hero", { method: "PUT", body: { slides } });
+      setSlides(res.slides);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
-      console.error(err);
+      alert(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
   };
 
   return (
@@ -340,7 +290,8 @@ export default function AdminHeroCMSPage() {
           <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/25 active:scale-95 transition-all"
+              disabled={saving}
+              className="disabled:opacity-60 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/25 active:scale-95 transition-all"
             >
               <Save className="w-4 h-4" />
               <span>Save Slide #{selectedSlideId} Changes</span>
@@ -364,6 +315,7 @@ export default function AdminHeroCMSPage() {
             {/* Background Image Preview */}
             <div className="absolute inset-0">
               <Image
+                unoptimized
                 src={currentSlide.imageUrl}
                 alt="Preview"
                 fill

@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { api, errorMessage } from "@/lib/api";
+import type { SupportTicket as Ticket } from "@/types/store";
 import {
   MessageSquare,
   Search,
@@ -18,53 +20,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 
-interface SupportTicket {
-  id: string;
-  name: string;
-  email: string;
-  handle: string;
-  orderId: string;
-  subject: string;
-  message: string;
-  timestamp: string;
-  status: "Unread" | "In Review" | "Resolved";
-}
-
-const defaultTickets: SupportTicket[] = [
-  {
-    id: "QRY-8841",
-    name: "Alex Morgan",
-    email: "alex.trade@gmail.com",
-    handle: "+234 812 345 6789",
-    orderId: "ORD-9842",
-    subject: "1-Hour Replacement Guarantee Request",
-    message: "Hi Admin, I just bought the NordVPN 1-Month account, but upon logging in it said 'invalid password'. Can you please send a replacement key under the 1-hour warranty?",
-    timestamp: "12 mins ago",
-    status: "Unread",
-  },
-  {
-    id: "QRY-8840",
-    name: "Samuel Jackson",
-    email: "samuel.trader@proton.me",
-    handle: "@samuel_fx",
-    orderId: "ORD-9839",
-    subject: "Payment & Wallet Deposit Inquiry",
-    message: "I sent 20 USDT on TRC20 network. Please check my transaction hash: 4c7a6f8b9e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b and credit my account balance.",
-    timestamp: "45 mins ago",
-    status: "Unread",
-  },
-  {
-    id: "QRY-8839",
-    name: "David Adeleke",
-    email: "david.rich@gmail.com",
-    handle: "+234 701 444 8899",
-    orderId: "N/A",
-    subject: "Bulk Wholesale VPN Accounts",
-    message: "Hello, I want to purchase 50 ExpressVPN keys and 100 USA Gmail accounts per week for my marketing firm. Do you offer bulk discounts or custom API delivery?",
-    timestamp: "3 hours ago",
-    status: "Resolved",
-  },
-];
+type SupportTicket = Ticket;
 
 export default function AdminContactQueriesPage() {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
@@ -72,61 +28,37 @@ export default function AdminContactQueriesPage() {
   const [statusFilter, setStatusFilter] = useState<"ALL" | "Unread" | "Resolved">("ALL");
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
 
-  // Sync from localStorage (shared with Contact Page)
+  // Load tickets from the database (contact form + customer support desk)
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("contact_queries");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Merge stored queries with defaults
-          setTickets([...parsed, ...defaultTickets.filter((d) => !parsed.some((p: any) => p.id === d.id))]);
-          return;
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    setTickets(defaultTickets);
+    api<{ tickets: SupportTicket[] }>("/api/admin/tickets")
+      .then(({ tickets }) => setTickets(tickets))
+      .catch((e) => alert(errorMessage(e)));
   }, []);
 
-  const saveTickets = (updated: SupportTicket[]) => {
-    setTickets(updated);
+  const handleToggleStatus = async (id: string) => {
+    const current = tickets.find((t) => t.id === id);
+    if (!current) return;
+    const status = current.status === "Resolved" ? "Unread" : "Resolved";
     try {
-      localStorage.setItem("contact_queries", JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleToggleStatus = (id: string) => {
-    const updated: SupportTicket[] = tickets.map((t) =>
-      t.id === id
-        ? {
-            ...t,
-            status: (t.status === "Resolved" ? "Unread" : "Resolved") as
-              | "Unread"
-              | "In Review"
-              | "Resolved",
-          }
-        : t
-    );
-    saveTickets(updated);
-    if (selectedTicket && selectedTicket.id === id) {
-      setSelectedTicket({
-        ...selectedTicket,
-        status: selectedTicket.status === "Resolved" ? "Unread" : "Resolved",
+      const { ticket } = await api<{ ticket: SupportTicket }>(`/api/admin/tickets/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: { status },
       });
+      setTickets((prev) => prev.map((t) => (t.id === id ? ticket : t)));
+      setSelectedTicket((cur) => (cur && cur.id === id ? ticket : cur));
+    } catch (err) {
+      alert(errorMessage(err));
     }
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm("Are you sure you want to delete this customer inquiry?")) {
-      const updated = tickets.filter((t) => t.id !== id);
-      saveTickets(updated);
-      if (selectedTicket && selectedTicket.id === id) {
-        setSelectedTicket(null);
-      }
+  const handleDelete = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this customer inquiry?")) return;
+    try {
+      await api(`/api/admin/tickets/${encodeURIComponent(id)}`, { method: "DELETE" });
+      setTickets((prev) => prev.filter((t) => t.id !== id));
+      setSelectedTicket((cur) => (cur && cur.id === id ? null : cur));
+    } catch (err) {
+      alert(errorMessage(err));
     }
   };
 
@@ -418,7 +350,7 @@ export default function AdminContactQueriesPage() {
               {selectedTicket.handle && selectedTicket.handle !== "N/A" && (
                 <div className="pt-2">
                   <a
-                    href={`https://wa.me/${selectedTicket.handle.replace(/[^0-9]/g, "")}?text=Hello%20${encodeURIComponent(selectedTicket.name)},%20regarding%20your%20inquiry%20(${selectedTicket.id})%20on%20NexVPN:`}
+                    href={`https://wa.me/${selectedTicket.handle.replace(/[^0-9]/g, "")}?text=Hello%20${encodeURIComponent(selectedTicket.name)},%20regarding%20your%20inquiry%20(${selectedTicket.id}):`}
                     target="_blank"
                     rel="noreferrer"
                     className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors"

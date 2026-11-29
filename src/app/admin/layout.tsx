@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useStore } from "@/context/store-context";
+import { useAuthGuard } from "@/lib/use-auth-guard";
 import {
   ShieldCheck,
   LayoutDashboard,
@@ -19,6 +21,7 @@ import {
   ChevronRight,
   ArrowLeft,
 } from "lucide-react";
+import BrandName from "@/components/brand-name";
 
 export default function AdminLayout({
   children,
@@ -29,11 +32,12 @@ export default function AdminLayout({
   const router = useRouter();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  const handleAdminLogout = () => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("isLoggedIn", "false");
-    }
+  const { logout, settings } = useStore();
+  const { ready } = useAuthGuard("admin");
+
+  const handleAdminLogout = async () => {
     setMobileSidebarOpen(false);
+    await logout();
     router.push("/");
   };
 
@@ -66,7 +70,7 @@ export default function AdminLayout({
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-lg font-black text-white tracking-tight">
-                  Nex<span className="text-blue-400">VPN</span>
+                  <BrandName accentClass="text-blue-400" />
                 </span>
                 <span className="text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30 px-1.5 py-0.2 rounded uppercase">
                   CMS
@@ -146,7 +150,7 @@ export default function AdminLayout({
                   <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
-                  <span className="font-black text-white text-base">NexVPN Admin</span>
+                  <span className="font-black text-white text-base">{settings.siteName} Admin</span>
                 </div>
                 <button
                   onClick={() => setMobileSidebarOpen(false)}
@@ -252,7 +256,11 @@ export default function AdminLayout({
 
         {/* 4. MAIN PAGE BODY (FULL WIDTH - NO EMPTY SIDE GAPS) */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
-          {children}
+          {ready ? (
+            children
+          ) : (
+            <div className="py-24 text-center text-sm font-semibold text-slate-400">Checking admin access...</div>
+          )}
         </main>
 
       </div>

@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { api } from "@/lib/api";
+import type { Order } from "@/types/store";
 import { useCurrency } from "@/context/currency-context";
 import {
   FileText,
@@ -20,19 +22,7 @@ import {
   LifeBuoy,
 } from "lucide-react";
 
-interface UserOrder {
-  id: string;
-  customerEmail: string;
-  customerContact: string;
-  productName: string;
-  quantity: number;
-  totalNGN: number;
-  totalUSD: number;
-  paymentMethod: string;
-  status: "Delivered" | "Processing" | "Replaced" | "Refunded";
-  timestamp: string;
-  credentials: string[];
-}
+type UserOrder = Order;
 
 export default function CustomerDashboardOrdersPage() {
   const { formatPrice, formatSecondary, currency } = useCurrency();
@@ -41,66 +31,9 @@ export default function CustomerDashboardOrdersPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_orders");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setOrders(parsed);
-          return;
-        }
-      }
-
-      // Default sample orders for demonstration
-      const defaults: UserOrder[] = [
-        {
-          id: "ORD-1535",
-          customerEmail: "user@example.com",
-          customerContact: "+234 809 111 2233",
-          productName: "IP VANISH | 7 DAYS premium vpn 1 device",
-          quantity: 1,
-          totalNGN: 500,
-          totalUSD: 0.8,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "Just now",
-          credentials: ["ipvanish_user_890@nexvpn.store : Pass8472!#x"],
-        },
-        {
-          id: "ORD-9842",
-          customerEmail: "user@example.com",
-          customerContact: "+234 809 111 2233",
-          productName: "NordVPN | 1 MONTH Premium Account 1 Device",
-          quantity: 1,
-          totalNGN: 1650,
-          totalUSD: 1.05,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "10 minutes ago",
-          credentials: ["nord_user_991@nexvpn.store : SecurePass881#@nord"],
-        },
-        {
-          id: "ORD-9838",
-          customerEmail: "user@example.com",
-          customerContact: "+234 701 444 8899",
-          productName: "2010-2023 USA OLD GMAIL With Cookies",
-          quantity: 2,
-          totalNGN: 1900,
-          totalUSD: 1.22,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "2 hours ago",
-          credentials: [
-            "oldusgmail01@gmail.com : Pass2010#recovery",
-            "oldusgmail02@gmail.com : Pass2010#recovery",
-          ],
-        },
-      ];
-      setOrders(defaults);
-      localStorage.setItem("admin_orders", JSON.stringify(defaults));
-    } catch (e) {
-      console.error(e);
-    }
+    api<{ orders: UserOrder[] }>("/api/me/orders")
+      .then(({ orders }) => setOrders(orders))
+      .catch((e) => console.error(e));
   }, []);
 
   const handleCopy = (text: string, id: string) => {

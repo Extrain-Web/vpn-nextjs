@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { Product } from "@/types/product";
-import { productsData, categoriesList } from "@/data/mock-products";
+import { useProducts } from "@/lib/use-products";
 import ProductModal from "@/components/product-modal";
 import { useCurrency } from "@/context/currency-context";
 import {
@@ -17,7 +17,7 @@ import {
 export default function ProductShowcase() {
   const { formatPrice, formatSecondary } = useCurrency();
   const [mounted, setMounted] = useState(false);
-  const [allProducts, setAllProducts] = useState<Product[]>(productsData);
+  const { products: allProducts, categories: categoriesList } = useProducts();
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -25,17 +25,6 @@ export default function ProductShowcase() {
 
   useEffect(() => {
     setMounted(true);
-    try {
-      const stored = localStorage.getItem("admin_products_data");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setAllProducts(parsed);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
   }, []);
 
   // Filter products based on search and category

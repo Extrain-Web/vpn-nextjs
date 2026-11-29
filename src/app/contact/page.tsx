@@ -13,6 +13,9 @@ import {
   Clock,
   Users,
 } from "lucide-react";
+import { useStore } from "@/context/store-context";
+import { whatsappLink } from "@/lib/defaults";
+import { api, errorMessage } from "@/lib/api";
 
 export default function ContactPage() {
   const [formSubmitted, setFormSubmitted] = useState(false);
@@ -25,31 +28,31 @@ export default function ContactPage() {
     message: "",
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const { settings } = useStore();
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    const newQuery = {
-      id: `QRY-${Math.floor(1000 + Math.random() * 9000)}`,
-      name: formData.name,
-      email: formData.email,
-      handle: formData.handle || "N/A",
-      orderId: formData.orderId || "N/A",
-      subject: formData.subject,
-      message: formData.message,
-      timestamp: "Just now",
-      status: "Unread",
-    };
-
-    if (typeof window !== "undefined") {
-      try {
-        const existing = JSON.parse(localStorage.getItem("contact_queries") || "[]");
-        localStorage.setItem("contact_queries", JSON.stringify([newQuery, ...existing]));
-      } catch (err) {
-        console.error(err);
-      }
+    setSubmitError("");
+    setSubmitting(true);
+    try {
+      await api("/api/tickets", {
+        body: {
+          name: formData.name,
+          email: formData.email,
+          handle: formData.handle,
+          orderId: formData.orderId,
+          subject: formData.subject,
+          message: formData.message,
+        },
+      });
+      setFormSubmitted(true);
+    } catch (err) {
+      setSubmitError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
     }
-
-    setFormSubmitted(true);
   };
 
   const contactChannels = [
@@ -58,7 +61,7 @@ export default function ContactPage() {
       desc: "Fastest response for order issues, replacements, and quick questions.",
       icon: MessageCircle,
       action: "Chat on WhatsApp",
-      href: "https://wa.me",
+      href: whatsappLink(settings.whatsappNumber),
       badge: "Fastest Response (< 10m)",
       color: "bg-emerald-50 text-emerald-600 border-emerald-200",
       btnColor: "bg-emerald-600 hover:bg-emerald-700 text-white",
@@ -68,7 +71,7 @@ export default function ContactPage() {
       desc: "Daily stock restock alerts, special discounts, and verified notifications.",
       icon: Send,
       action: "Join Telegram Channel",
-      href: "https://t.me",
+      href: settings.telegramChannel || "https://t.me",
       badge: "Daily Updates",
       color: "bg-blue-50 text-blue-600 border-blue-200",
       btnColor: "bg-blue-600 hover:bg-blue-700 text-white",
@@ -78,7 +81,7 @@ export default function ContactPage() {
       desc: "Connect with thousands of fellow users, ask questions, and share setups.",
       icon: Users,
       action: "Join Discussion Group",
-      href: "https://t.me",
+      href: settings.telegramGroup || "https://t.me",
       badge: "Community",
       color: "bg-purple-50 text-purple-600 border-purple-200",
       btnColor: "bg-purple-600 hover:bg-purple-700 text-white",
@@ -87,8 +90,8 @@ export default function ContactPage() {
       title: "Official Email Support",
       desc: "Send detailed inquiries, partnership requests, or bulk wholesale orders.",
       icon: Mail,
-      action: "support@nexvpn.store",
-      href: "mailto:support@nexvpn.store",
+      action: settings.supportEmail,
+      href: `mailto:${settings.supportEmail}`,
       badge: "Official Inquiries",
       color: "bg-slate-100 text-slate-700 border-slate-200",
       btnColor: "bg-slate-900 hover:bg-slate-800 text-white",
@@ -295,10 +298,14 @@ export default function ContactPage() {
 
                   <button
                     type="submit"
-                    className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all"
+                    disabled={submitting}
+                    className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all disabled:opacity-60"
                   >
-                    Submit Support Ticket
+                    {submitting ? "Sending..." : "Submit Support Ticket"}
                   </button>
+                  {submitError && (
+                    <p className="text-xs font-semibold text-rose-600 text-center">{submitError}</p>
+                  )}
                 </form>
               )}
             </div>

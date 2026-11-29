@@ -19,37 +19,33 @@ import {
   Sparkles,
   ArrowUpDown,
 } from "lucide-react";
-import { productsData } from "@/data/mock-products";
 import { Product } from "@/types/product";
+import { api, errorMessage } from "@/lib/api";
+
+type AdminProduct = Product & { poolCount?: number };
 
 export default function AdminProductsPage() {
-  const [products, setProducts] = useState<Product[]>(productsData);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadProducts = async () => {
     try {
-      const stored = localStorage.getItem("admin_products_data");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setProducts(parsed);
-        }
-      }
+      const data = await api<{ products: AdminProduct[] }>("/api/admin/products");
+      setProducts(data.products);
     } catch (e) {
-      console.error(e);
-    }
-  }, []);
-
-  const saveProductsToStorage = (updated: Product[]) => {
-    setProducts(updated);
-    try {
-      localStorage.setItem("admin_products_data", JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
+      alert(errorMessage(e));
+    } finally {
+      setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadProducts();
+  }, []);
 
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -65,6 +61,7 @@ export default function AdminProductsPage() {
     priceUSD: 1.0,
     stock: 10,
     isPopular: false,
+    description: "",
     rules: "Do not change password or email. 1 device only.",
   });
 
@@ -93,62 +90,52 @@ export default function AdminProductsPage() {
   });
 
   // Handle Delete
-  const handleDeleteProduct = (id: string, name: string) => {
-    if (confirm(`Are you sure you want to delete "${name}" from your catalog?`)) {
-      const updated = products.filter((p) => p.id !== id);
-      saveProductsToStorage(updated);
+  const handleDeleteProduct = async (id: string, name: string) => {
+    if (!confirm(`Are you sure you want to delete "${name}" from your catalog?`)) return;
+    try {
+      await api(`/api/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" });
+      setProducts((prev) => prev.filter((p) => p.id !== id));
       showToast(`Deleted "${name}" successfully.`);
+    } catch (err) {
+      alert(errorMessage(err));
     }
   };
 
   // Handle Save (Add or Edit)
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (editingProduct) {
-      // Update existing
-      const updated = products.map((p) =>
-        p.id === editingProduct.id
-          ? {
-              ...p,
-              name: productForm.name,
-              brand: productForm.brand,
-              category: productForm.category,
-              categoryLabel: productForm.category,
-              priceNGN: Number(productForm.priceNGN),
-              priceUSD: Number(productForm.priceUSD),
-              stock: Number(productForm.stock),
-              isPopular: productForm.isPopular,
-              rules: productForm.rules.split("\n").filter(Boolean),
-            }
-          : p
-      );
-      saveProductsToStorage(updated);
-      showToast(`Product "${productForm.name}" updated successfully!`);
-      setEditingProduct(null);
-    } else {
-      // Add new
-      const newProd: Product = {
-        id: `custom-${Date.now()}`,
-        name: productForm.name,
-        brand: productForm.brand,
-        category: productForm.category,
-        categoryLabel: productForm.category,
-        brandLogoText: productForm.brand.slice(0, 2).toUpperCase(),
-        brandColor: "bg-blue-600 text-white",
-        description: productForm.name,
-        priceNGN: Number(productForm.priceNGN),
-        priceUSD: Number(productForm.priceUSD),
-        stock: Number(productForm.stock),
-        isPopular: productForm.isPopular,
-        rules: productForm.rules.split("\n").filter(Boolean),
-      };
-      const updated = [newProd, ...products];
-      saveProductsToStorage(updated);
-      showToast(`New product "${productForm.name}" created!`);
+    setSaving(true);
+    const payload = {
+      name: productForm.name,
+      brand: productForm.brand,
+      category: productForm.category,
+      description: productForm.description,
+      priceNGN: Number(productForm.priceNGN),
+      priceUSD: Number(productForm.priceUSD),
+      stock: Number(productForm.stock),
+      isPopular: productForm.isPopular,
+      rules: productForm.rules,
+    };
+    try {
+      if (editingProduct) {
+        const { product } = await api<{ product: AdminProduct }>(
+          `/api/admin/products/${encodeURIComponent(editingProduct.id)}`,
+          { method: "PUT", body: payload }
+        );
+        setProducts((prev) => prev.map((p) => (p.id === product.id ? { ...p, ...product } : p)));
+        showToast(`Product "${product.name}" updated successfully!`);
+        setEditingProduct(null);
+      } else {
+        const { product } = await api<{ product: AdminProduct }>("/api/admin/products", { body: payload });
+        setProducts((prev) => [product, ...prev]);
+        showToast(`New product "${product.name}" created!`);
+      }
+      setIsAddModalOpen(false);
+    } catch (err) {
+      alert(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
-
-    setIsAddModalOpen(false);
   };
 
   // Open Edit Modal
@@ -162,13 +149,14 @@ export default function AdminProductsPage() {
       priceUSD: p.priceUSD,
       stock: p.stock,
       isPopular: !!p.isPopular,
+      description: p.description || "",
       rules: Array.isArray(p.rules) ? p.rules.join("\n") : String(p.rules || ""),
     });
     setIsAddModalOpen(true);
   };
 
   // Handle Bulk Upload of Logs / Accounts
-  const handleBulkUpload = (e: React.FormEvent) => {
+  const handleBulkUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     const lines = bulkCredentialsText
       .split("\n")
@@ -180,17 +168,23 @@ export default function AdminProductsPage() {
       return;
     }
 
-    const updated = products.map((p) =>
-      p.id === bulkTargetProductId
-        ? { ...p, stock: p.stock + lines.length }
-        : p
-    );
-    saveProductsToStorage(updated);
-
-    const targetProd = products.find((p) => p.id === bulkTargetProductId);
-    showToast(`Added ${lines.length} accounts to "${targetProd?.name}". Stock updated!`);
-    setBulkCredentialsText("");
-    setIsBulkUploadOpen(false);
+    setSaving(true);
+    try {
+      const { product, added } = await api<{ product: AdminProduct; added: number }>(
+        `/api/admin/products/${encodeURIComponent(bulkTargetProductId)}/inventory`,
+        { body: { lines } }
+      );
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, ...product, poolCount: (p.poolCount ?? 0) + added } : p))
+      );
+      showToast(`Added ${added} accounts to "${product.name}". Stock updated!`);
+      setBulkCredentialsText("");
+      setIsBulkUploadOpen(false);
+    } catch (err) {
+      alert(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -234,6 +228,7 @@ export default function AdminProductsPage() {
                 priceUSD: 1.0,
                 stock: 10,
                 isPopular: false,
+                description: "",
                 rules: "Do not change password or email. 1 device only.",
               });
               setIsAddModalOpen(true);
@@ -296,7 +291,7 @@ export default function AdminProductsPage() {
             <Layers className="w-4 h-4 text-blue-600" />
             <span>Catalog Items ({filteredProducts.length})</span>
           </div>
-          <span className="text-xs text-slate-400">Live Client Data</span>
+          <span className="text-xs text-slate-400">Live Database</span>
         </div>
 
         <div className="overflow-x-auto">
@@ -312,6 +307,11 @@ export default function AdminProductsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
+              {loading && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-sm text-slate-400">Loading products...</td>
+                </tr>
+              )}
               {filteredProducts.map((p) => {
                 const isOutOfStock = p.stock <= 0;
                 const isLowStock = p.stock > 0 && p.stock <= 2;
@@ -365,6 +365,9 @@ export default function AdminProductsPage() {
                           {p.stock} in stock
                         </span>
                       )}
+                      <div className="text-[10px] text-slate-400 mt-1" title="Uploaded credentials ready for instant delivery">
+                        {p.poolCount ?? 0} logs uploaded
+                      </div>
                     </td>
 
                     {/* POPULAR BADGE */}
@@ -555,7 +558,22 @@ export default function AdminProductsPage() {
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-700">
-                  Usage Rules & Warranty Instructions *
+                  Description
+                </label>
+                <textarea
+                  rows={2}
+                  value={productForm.description}
+                  onChange={(e) =>
+                    setProductForm({ ...productForm, description: e.target.value })
+                  }
+                  placeholder="Short description shown to customers"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-blue-500 leading-relaxed"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Usage Rules & Warranty Instructions (one per line) *
                 </label>
                 <textarea
                   rows={3}
@@ -578,7 +596,8 @@ export default function AdminProductsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20"
+                  disabled={saving}
+                  className="disabled:opacity-60 inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20"
                 >
                   <Save className="w-4 h-4" />
                   <span>{editingProduct ? "Save Changes" : "Create Product"}</span>
@@ -667,7 +686,8 @@ export default function AdminProductsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md shadow-purple-500/20"
+                  disabled={saving}
+                  className="disabled:opacity-60 inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md shadow-purple-500/20"
                 >
                   <Upload className="w-4 h-4" />
                   <span>Append to Inventory</span>

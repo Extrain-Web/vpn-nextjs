@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useStore } from "@/context/store-context";
+import { api, errorMessage } from "@/lib/api";
+import type { Order, SupportTicket } from "@/types/store";
 import {
   Headphones,
   LifeBuoy,
@@ -30,87 +33,76 @@ interface QueryItem {
 }
 
 export default function CustomerDashboardSupportPage() {
-  const [orders, setOrders] = useState<any[]>([]);
+  const { user } = useStore();
+  const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [issueType, setIssueType] = useState<string>("Invalid Login Credentials");
   const [message, setMessage] = useState<string>("");
-  const [email, setEmail] = useState<string>("user@example.com");
-  const [phone, setPhone] = useState<string>("+234 809 111 2233");
+  const [email, setEmail] = useState<string>("");
+  const [phone, setPhone] = useState<string>("");
   const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState(false);
   const [myTickets, setMyTickets] = useState<QueryItem[]>([]);
 
+  const toQueryItem = (t: SupportTicket): QueryItem => ({
+    id: t.id,
+    name: t.name,
+    email: t.email,
+    phone: t.handle,
+    subject: t.subject,
+    message: t.message,
+    timestamp: t.timestamp,
+    status: t.status === "Resolved" ? "Resolved" : t.status === "In Review" ? "Replied" : "New",
+  });
+
   useEffect(() => {
-    try {
-      const storedOrders = localStorage.getItem("admin_orders");
-      if (storedOrders) {
-        const parsed = JSON.parse(storedOrders);
-        setOrders(parsed);
-        if (parsed.length > 0) {
-          setSelectedOrderId(parsed[0].id);
-        }
-      }
-
-      const storedQueries = localStorage.getItem("contact_queries");
-      if (storedQueries) {
-        setMyTickets(JSON.parse(storedQueries));
-      } else {
-        const defaultTicket: QueryItem = {
-          id: "TKT-108",
-          name: "User Account",
-          email: "user@example.com",
-          phone: "+234 809 111 2233",
-          subject: "1-Hour Warranty Claim: NordVPN Renewal",
-          message: "Account login confirmed working, warranty verified.",
-          timestamp: "Today, 11:30 AM",
-          status: "Resolved",
-        };
-        setMyTickets([defaultTicket]);
-        localStorage.setItem("contact_queries", JSON.stringify([defaultTicket]));
-      }
-
-      const savedEmail = localStorage.getItem("user_email");
-      if (savedEmail) setEmail(savedEmail);
-      const savedPhone = localStorage.getItem("user_phone");
-      if (savedPhone) setPhone(savedPhone);
-
-      // Read query param if passed e.g. ?orderId=ORD-1535
-      if (typeof window !== "undefined") {
-        const params = new URLSearchParams(window.location.search);
-        const orderParam = params.get("orderId");
-        if (orderParam) {
-          setSelectedOrderId(orderParam);
-        }
-      }
-    } catch (e) {
-      console.error(e);
+    if (user) {
+      setEmail(user.email);
+      setPhone(user.phone);
     }
+  }, [user]);
+
+  useEffect(() => {
+    const orderParam = new URLSearchParams(window.location.search).get("orderId");
+    api<{ orders: Order[] }>("/api/me/orders")
+      .then(({ orders }) => {
+        setOrders(orders);
+        setSelectedOrderId(orderParam || orders[0]?.id || "");
+      })
+      .catch((e) => console.error(e));
+    api<{ tickets: SupportTicket[] }>("/api/me/tickets")
+      .then(({ tickets }) => setMyTickets(tickets.map(toQueryItem)))
+      .catch((e) => console.error(e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSubmitTicket = (e: React.FormEvent) => {
+  const handleSubmitTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) {
       alert("Please describe your issue.");
       return;
     }
-
-    const newTicket: QueryItem = {
-      id: `TKT-${Math.floor(100 + Math.random() * 900)}`,
-      name: "Customer Portal User",
-      email: email.trim(),
-      phone: phone.trim(),
-      subject: `1-Hour Warranty Claim [${selectedOrderId || "General"}]: ${issueType}`,
-      message: message.trim(),
-      timestamp: "Just now",
-      status: "New",
-    };
-
-    const updated = [newTicket, ...myTickets];
-    setMyTickets(updated);
-    localStorage.setItem("contact_queries", JSON.stringify(updated));
-
-    setSubmitSuccess(true);
-    setMessage("");
-    setTimeout(() => setSubmitSuccess(false), 5000);
+    setSubmitting(true);
+    try {
+      const { ticket } = await api<{ ticket: SupportTicket }>("/api/tickets", {
+        body: {
+          name: user?.name,
+          email: email.trim(),
+          handle: phone.trim(),
+          orderId: selectedOrderId || "N/A",
+          subject: `Warranty Claim [${selectedOrderId || "General"}]: ${issueType}`,
+          message: message.trim(),
+        },
+      });
+      setMyTickets((prev) => [toQueryItem(ticket), ...prev]);
+      setSubmitSuccess(true);
+      setMessage("");
+      setTimeout(() => setSubmitSuccess(false), 5000);
+    } catch (err) {
+      alert(errorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -301,7 +293,8 @@ export default function CustomerDashboardSupportPage() {
           <div className="flex items-center justify-between pt-2">
             <button
               type="submit"
-              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
+              disabled={submitting}
+              className="disabled:opacity-60 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
             >
               <Send className="w-4 h-4" />
               <span>Submit Warranty Claim Ticket</span>

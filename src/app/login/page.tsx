@@ -3,6 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useStore } from "@/context/store-context";
+import { api, errorMessage } from "@/lib/api";
+import type { PublicUser } from "@/types/store";
 import {
   ShieldCheck,
   Mail,
@@ -13,6 +16,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
+import BrandName from "@/components/brand-name";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -23,51 +27,28 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleLogin = (e: React.FormEvent) => {
+  const { setUser } = useStore();
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setLoading(true);
-
-    if (typeof window !== "undefined") {
-      localStorage.setItem("isLoggedIn", "true");
-    }
-
-    // Simulated login: admin credentials go to /admin, customers go to /dashboard
-    setTimeout(() => {
-      setLoading(false);
-      const isRoleAdmin = email.toLowerCase().includes("admin");
-      if (typeof window !== "undefined") {
-        localStorage.setItem("user_role", isRoleAdmin ? "admin" : "customer");
-        localStorage.setItem("user_email", email);
-
-        if (isRoleAdmin) {
-          localStorage.setItem("user_name", "Admin Manager");
-        } else {
-          const storedUser = localStorage.getItem("current_user");
-          let parsedUser = storedUser ? JSON.parse(storedUser) : null;
-          if (parsedUser && parsedUser.email.toLowerCase() === email.toLowerCase()) {
-            localStorage.setItem("user_name", parsedUser.name);
-          } else {
-            const inferredName = email
-              .split("@")[0]
-              .replace(/[._]/g, " ")
-              .replace(/\b\w/g, (l) => l.toUpperCase());
-            localStorage.setItem("user_name", inferredName);
-          }
-
-          // Sync user wallet balance if previously saved
-          const userBal = localStorage.getItem(`wallet_${email}`);
-          if (userBal !== null) {
-            localStorage.setItem("user_wallet_balance", userBal);
-          }
-        }
-      }
-      if (isRoleAdmin) {
-        router.push("/admin");
+    try {
+      const { user } = await api<{ user: PublicUser }>("/api/auth/login", {
+        body: { email: email.trim(), password },
+      });
+      setUser(user);
+      const next = new URLSearchParams(window.location.search).get("next");
+      const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+      if (user.role === "admin") {
+        router.push(safeNext ?? "/admin");
       } else {
-        router.push("/dashboard");
+        router.push(safeNext && !safeNext.startsWith("/admin") ? safeNext : "/dashboard");
       }
-    }, 600);
+    } catch (err) {
+      setError(errorMessage(err));
+      setLoading(false);
+    }
   };
 
   return (
@@ -81,7 +62,7 @@ export default function LoginPage() {
               <ShieldCheck className="w-6 h-6" />
             </div>
             <span className="text-2xl font-black tracking-tight text-slate-900">
-              Nex<span className="text-blue-600">VPN</span>
+              <BrandName accentClass="text-blue-600" />
             </span>
           </Link>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">

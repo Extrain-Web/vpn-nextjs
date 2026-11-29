@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { api, errorMessage } from "@/lib/api";
+import type { Order, SupportTicket } from "@/types/store";
+import type { Product } from "@/types/product";
 import {
   DollarSign,
   ShoppingBag,
@@ -21,135 +24,81 @@ import {
 } from "lucide-react";
 
 export default function AdminOverviewPage() {
-  const [inquiriesCount, setInquiriesCount] = useState(3);
-  const [recentInquiries, setRecentInquiries] = useState<any[]>([
-    {
-      id: "QRY-8841",
-      name: "Alex Morgan",
-      subject: "1-Hour Replacement Guarantee Request",
-      time: "12 mins ago",
-      status: "Unread",
-    },
-    {
-      id: "QRY-8840",
-      name: "Samuel Jackson",
-      subject: "Payment & Wallet Deposit Inquiry",
-      time: "45 mins ago",
-      status: "Unread",
-    },
-  ]);
-
-  const [ordersCount, setOrdersCount] = useState<number>(348);
-  const [productsCount, setProductsCount] = useState<number>(18);
-  const [recentOrdersList, setRecentOrdersList] = useState<any[]>([
-    {
-      id: "ORD-9842",
-      customer: "tobi.crypto@gmail.com",
-      product: "NordVPN 1 Month Premium",
-      amount: "₦1,650.00",
-      status: "Delivered",
-      time: "5 mins ago",
-    },
-    {
-      id: "ORD-9841",
-      customer: "alex.pro@gmail.com",
-      product: "9 Proxy = 20 IPs Activation",
-      amount: "₦1,999.00",
-      status: "Delivered",
-      time: "28 mins ago",
-    },
-    {
-      id: "ORD-9840",
-      customer: "john_dev21@yahoo.com",
-      product: "Google Voice (Call & OTP)",
-      amount: "₦3,700.00",
-      status: "Replaced",
-      time: "1 hour ago",
-    },
-  ]);
+  interface Stats {
+    revenueNGN: number;
+    revenueMonthNGN: number;
+    ordersCount: number;
+    productsCount: number;
+    categoriesCount: number;
+    ticketsCount: number;
+    unreadTickets: number;
+    pendingDeposits: number;
+    customers: number;
+    recentOrders: Order[];
+    recentTickets: SupportTicket[];
+    lowStock: Product[];
+  }
+  const [data, setData] = useState<Stats | null>(null);
 
   useEffect(() => {
-    try {
-      // Inquiries
-      const storedQueries = localStorage.getItem("contact_queries");
-      if (storedQueries) {
-        const parsed = JSON.parse(storedQueries);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setInquiriesCount(parsed.length);
-          setRecentInquiries(parsed.slice(0, 3));
-        }
-      }
-
-      // Orders
-      const storedOrders = localStorage.getItem("admin_orders");
-      if (storedOrders) {
-        const parsed = JSON.parse(storedOrders);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setOrdersCount(345 + parsed.length);
-          setRecentOrdersList(
-            parsed.slice(0, 4).map((o: any) => ({
-              id: o.id,
-              customer: o.customerEmail || "user@example.com",
-              product: o.productName,
-              amount: `₦${Number(o.totalNGN || 0).toLocaleString()}.00`,
-              status: o.status,
-              time: o.timestamp || "Recently",
-            }))
-          );
-        }
-      }
-
-      // Products
-      const storedProds = localStorage.getItem("admin_products_data");
-      if (storedProds) {
-        const parsed = JSON.parse(storedProds);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setProductsCount(parsed.length);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
+    api<Stats>("/api/admin/stats")
+      .then(setData)
+      .catch((e) => alert(errorMessage(e)));
   }, []);
+
+  const naira = (n: number) => `₦${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const inquiriesCount = data?.ticketsCount ?? 0;
+  const ordersCount = data?.ordersCount ?? 0;
+  const productsCount = data?.productsCount ?? 0;
+  const recentInquiries = (data?.recentTickets ?? []).map((t) => ({
+    id: t.id,
+    name: t.name,
+    subject: t.subject,
+    time: t.timestamp,
+    status: t.status,
+  }));
+  const recentOrdersList = (data?.recentOrders ?? []).map((o) => ({
+    id: o.id,
+    customer: o.customerEmail,
+    product: o.productName,
+    amount: naira(o.totalNGN),
+    status: o.status,
+    time: o.timestamp,
+  }));
 
   const stats = [
     {
       title: "Total Revenue",
-      value: "₦1,850,500.00",
-      subtext: "+18.4% this month",
+      value: naira(data?.revenueNGN ?? 0),
+      subtext: `${naira(data?.revenueMonthNGN ?? 0)} this month`,
       icon: DollarSign,
       color: "bg-emerald-50 text-emerald-600 border-emerald-200",
     },
     {
       title: "Completed Orders",
       value: `${ordersCount}`,
-      subtext: "Instant 0s delivery",
+      subtext: `${data?.customers ?? 0} registered customers`,
       icon: ShoppingBag,
       color: "bg-blue-50 text-blue-600 border-blue-200",
     },
     {
       title: "Active Listed Products",
       value: `${productsCount} Items`,
-      subtext: "Across 11 categories",
+      subtext: `Across ${data?.categoriesCount ?? 0} categories`,
       icon: Sliders,
       color: "bg-purple-50 text-purple-600 border-purple-200",
     },
     {
       title: "Contact Inquiries",
       value: `${inquiriesCount} Messages`,
-      subtext: "From Contact Page",
+      subtext: `${data?.unreadTickets ?? 0} unread · ${data?.pendingDeposits ?? 0} deposits pending`,
       icon: MessageSquare,
       color: "bg-amber-50 text-amber-600 border-amber-200",
       href: "/admin/queries",
     },
   ];
 
-  const lowStockItems = [
-    { name: "NordVPN | 7 DAYS Premium VPN 1 Device", stock: 1, category: "7 DAYS VPN" },
-    { name: "2010-2023 USA OLD GMAIL", stock: 1, category: "USA OLD GMAIL" },
-    { name: "Talkatone USA Calling Account", stock: 2, category: "A - USA TEXTING APP" },
-    { name: "ExpressVPN For PC (1 Month)", stock: 2, category: "One Month Paid VPN" },
-  ];
+  const lowStockItems = (data?.lowStock ?? []).map((p) => ({ name: p.name, stock: p.stock, category: p.category }));
 
   const recentOrders = recentOrdersList;
 

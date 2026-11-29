@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { Product } from "@/types/product";
-import { productsData, categoriesList } from "@/data/mock-products";
+import { useProducts } from "@/lib/use-products";
 import ProductModal from "@/components/product-modal";
 import { useCurrency } from "@/context/currency-context";
 import {
@@ -21,7 +21,7 @@ import {
 
 export default function CategoryProductFilter() {
   const { formatPrice, formatSecondary } = useCurrency();
-  const [allProducts, setAllProducts] = useState<Product[]>(productsData);
+  const { products: allProducts, categories: categoriesList } = useProducts();
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
@@ -29,19 +29,6 @@ export default function CategoryProductFilter() {
   const [activeModalProduct, setActiveModalProduct] = useState<Product | null>(null);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_products_data");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setAllProducts(parsed);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
 
   // Compute category counts
   const categoryCounts = useMemo(() => {

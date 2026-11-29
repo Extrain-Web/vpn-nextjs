@@ -19,6 +19,8 @@ import {
   User,
 } from "lucide-react";
 import { useCurrency } from "@/context/currency-context";
+import BrandName from "@/components/brand-name";
+import { useStore } from "@/context/store-context";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -28,34 +30,14 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
-  // Authentication State: Defaults to true (logged-in view per user request)
-  const [isLoggedIn, setIsLoggedIn] = useState(true);
-  const [userName, setUserName] = useState("User");
-  const [userEmail, setUserEmail] = useState("user@example.com");
-  const [walletBalance, setWalletBalance] = useState<number>(25000);
-  const [userRole, setUserRole] = useState<string>("customer");
-
+  // Authentication state comes from the server session
+  const { user, logout } = useStore();
+  const isLoggedIn = !!user;
+  const userName = user?.name ?? "";
+  const userEmail = user?.email ?? "";
+  const walletBalance = user?.walletNGN ?? 0;
+  const userRole = user?.role ?? "customer";
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Sync with localStorage if set, default to true
-  useEffect(() => {
-    const savedAuth = localStorage.getItem("isLoggedIn");
-    if (savedAuth !== null) {
-      setIsLoggedIn(savedAuth === "true");
-    } else {
-      setIsLoggedIn(true);
-      localStorage.setItem("isLoggedIn", "true");
-    }
-
-    const savedName = localStorage.getItem("user_name");
-    if (savedName) setUserName(savedName);
-    const savedEmail = localStorage.getItem("user_email");
-    if (savedEmail) setUserEmail(savedEmail);
-    const savedBal = localStorage.getItem("user_wallet_balance");
-    if (savedBal !== null) setWalletBalance(parseFloat(savedBal));
-    const savedRole = localStorage.getItem("user_role");
-    if (savedRole) setUserRole(savedRole);
-  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -72,8 +54,7 @@ export default function Navbar() {
   }, []);
 
   const handleLogout = () => {
-    setIsLoggedIn(false);
-    localStorage.setItem("isLoggedIn", "false");
+    logout();
     setUserDropdownOpen(false);
     setMobileMenuOpen(false);
     router.push("/");
@@ -103,7 +84,7 @@ export default function Navbar() {
             </div>
             <div className="flex flex-col">
               <span className="text-xl font-bold tracking-tight text-slate-900 group-hover:text-blue-600 transition-colors">
-                Nex<span className="text-blue-600">VPN</span>
+                <BrandName accentClass="text-blue-600" />
               </span>
               <span className="text-[10px] text-slate-500 font-medium tracking-wide">
                 Fast & Secure Network
@@ -326,7 +307,7 @@ export default function Navbar() {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-lg font-black text-slate-900 tracking-tight">
-                    Nex<span className="text-blue-600">VPN</span>
+                    <BrandName accentClass="text-blue-600" />
                   </span>
                   <span className="text-[10px] text-slate-500 font-medium">Fast & Secure Network</span>
                 </div>

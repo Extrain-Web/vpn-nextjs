@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Product } from "@/types/product";
-import { productsData } from "@/data/mock-products";
+import { useProducts } from "@/lib/use-products";
 import ProductModal from "@/components/product-modal";
 import { Eye, ArrowRight, Flame } from "lucide-react";
 
@@ -11,7 +11,8 @@ export default function FeaturedProducts() {
   const [activeModalProduct, setActiveModalProduct] = useState<Product | null>(null);
 
   // Take the top 6 hot selling items
-  const featuredItems = productsData.filter((p) => p.isPopular).slice(0, 6);
+  const { products } = useProducts();
+  const featuredItems = products.filter((p) => p.isPopular).slice(0, 6);
 
   return (
     <section className="w-full py-12 sm:py-16">
@@ -122,7 +123,7 @@ export default function FeaturedProducts() {
             href="/products"
             className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm sm:text-base shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 transition-all active:scale-[0.98]"
           >
-            <span>Explore All Products ({productsData.length}+ Available)</span>
+            <span>Explore All Products ({products.length}+ Available)</span>
             <ArrowRight className="w-5 h-5" />
           </Link>
           <div className="text-xs text-slate-500">

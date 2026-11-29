@@ -3,6 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useStore } from "@/context/store-context";
+import { api, errorMessage } from "@/lib/api";
+import type { PublicUser } from "@/types/store";
 import {
   ShieldCheck,
   User,
@@ -15,6 +18,7 @@ import {
   CheckCircle2,
   Sparkles,
 } from "lucide-react";
+import BrandName from "@/components/brand-name";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -30,7 +34,9 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleRegister = (e: React.FormEvent) => {
+  const { setUser } = useStore();
+
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
@@ -45,42 +51,21 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
-
-    if (typeof window !== "undefined") {
-      const newUser = {
-        name: formData.name.trim(),
-        email: formData.email.trim(),
-        phone: formData.handle.trim(),
-        registeredAt: new Date().toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        }),
-        role: "customer",
-      };
-
-      localStorage.setItem("current_user", JSON.stringify(newUser));
-      localStorage.setItem("user_name", newUser.name);
-      localStorage.setItem("user_email", newUser.email);
-      localStorage.setItem("user_phone", newUser.phone);
-      localStorage.setItem("user_role", "customer");
-      localStorage.setItem("isLoggedIn", "true");
-
-      // Initialize wallet for new user if not already existing
-      const existingBal = localStorage.getItem(`wallet_${newUser.email}`);
-      if (existingBal !== null) {
-        localStorage.setItem("user_wallet_balance", existingBal);
-      } else {
-        localStorage.setItem("user_wallet_balance", "0");
-        localStorage.setItem(`wallet_${newUser.email}`, "0");
-      }
-    }
-
-    // Redirect to customer dashboard
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      const { user } = await api<{ user: PublicUser }>("/api/auth/register", {
+        body: {
+          name: formData.name.trim(),
+          email: formData.email.trim(),
+          phone: formData.handle.trim(),
+          password: formData.password,
+        },
+      });
+      setUser(user);
       router.push("/dashboard");
-    }, 800);
+    } catch (err) {
+      setError(errorMessage(err));
+      setLoading(false);
+    }
   };
 
   return (
@@ -94,7 +79,7 @@ export default function RegisterPage() {
               <ShieldCheck className="w-6 h-6" />
             </div>
             <span className="text-2xl font-black tracking-tight text-slate-900">
-              Nex<span className="text-blue-600">VPN</span>
+              <BrandName accentClass="text-blue-600" />
             </span>
           </Link>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">

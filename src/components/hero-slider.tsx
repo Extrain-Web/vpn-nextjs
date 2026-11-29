@@ -17,6 +17,8 @@ import {
   Server,
   CheckCircle2,
 } from "lucide-react";
+import { api } from "@/lib/api";
+import type { HeroSlide } from "@/types/store";
 
 interface SlideData {
   id: number;
@@ -129,12 +131,10 @@ export default function HeroSlider() {
   const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_hero_slides");
-      if (stored) {
-        const parsed = JSON.parse(stored);
+    api<{ slides: HeroSlide[] }>("/api/hero")
+      .then(({ slides: parsed }) => {
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const formatted: SlideData[] = parsed.map((item: any, idx: number) => ({
+          const formatted: SlideData[] = parsed.map((item: HeroSlide, idx: number) => ({
             id: item.id || idx + 1,
             badge: {
               text: item.badgeText || "Special Offer",
@@ -159,11 +159,10 @@ export default function HeroSlider() {
             ],
           }));
           setSlideList(formatted);
+          setCurrent(0);
         }
-      }
-    } catch (e) {
-      console.error(e);
-    }
+      })
+      .catch((e) => console.error(e));
   }, []);
 
   const nextSlide = useCallback(() => {
@@ -204,6 +203,7 @@ export default function HeroSlider() {
         >
           {/* High-res clean image */}
           <Image
+            unoptimized={!activeSlide.image.startsWith("https://images.unsplash.com/")}
             src={activeSlide.image}
             alt={activeSlide.title}
             fill

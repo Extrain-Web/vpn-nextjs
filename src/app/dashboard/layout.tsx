@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useStore } from "@/context/store-context";
+import { useAuthGuard } from "@/lib/use-auth-guard";
 import { useCurrency } from "@/context/currency-context";
 import {
   ShieldCheck,
@@ -21,6 +23,7 @@ import {
   CreditCard,
   Sliders,
 } from "lucide-react";
+import BrandName from "@/components/brand-name";
 
 export default function CustomerDashboardLayout({
   children,
@@ -31,33 +34,15 @@ export default function CustomerDashboardLayout({
   const router = useRouter();
   const { currency, setCurrency, formatPrice } = useCurrency();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [walletBalance, setWalletBalance] = useState<number>(25000);
-  const [userName, setUserName] = useState<string>("User Account");
-  const [userEmail, setUserEmail] = useState<string>("user@example.com");
-  const [userRole, setUserRole] = useState<string>("customer");
+  const { user, logout, settings } = useStore();
+  const { ready } = useAuthGuard("customer");
+  const walletBalance = user?.walletNGN ?? 0;
+  const userName = user?.name ?? "";
+  const userRole = user?.role ?? "customer";
 
-  useEffect(() => {
-    try {
-      const savedName = localStorage.getItem("user_name");
-      if (savedName) setUserName(savedName);
-      const savedEmail = localStorage.getItem("user_email");
-      if (savedEmail) setUserEmail(savedEmail);
-      const savedRole = localStorage.getItem("user_role");
-      if (savedRole) setUserRole(savedRole);
-      const savedBal = localStorage.getItem("user_wallet_balance");
-      if (savedBal !== null) {
-        setWalletBalance(parseFloat(savedBal));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
-
-  const handleLogout = () => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("isLoggedIn", "false");
-    }
+  const handleLogout = async () => {
     setMobileSidebarOpen(false);
+    await logout();
     router.push("/");
   };
 
@@ -88,7 +73,7 @@ export default function CustomerDashboardLayout({
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-lg font-black text-white tracking-tight">
-                  Nex<span className="text-blue-400">VPN</span>
+                  <BrandName accentClass="text-blue-400" />
                 </span>
                 <span className="text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30 px-1.5 py-0.2 rounded uppercase">
                   Client
@@ -199,7 +184,7 @@ export default function CustomerDashboardLayout({
                   <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
-                  <span className="text-base font-black text-white">NexVPN Portal</span>
+                  <span className="text-base font-black text-white">{settings.siteName} Portal</span>
                 </div>
                 <button
                   onClick={() => setMobileSidebarOpen(false)}
@@ -348,7 +333,7 @@ export default function CustomerDashboardLayout({
               title="Click to manage wallet funds"
             >
               <Wallet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>{currency === "USD" ? `$${(walletBalance / 1550).toFixed(2)}` : `₦${walletBalance.toLocaleString()}`}</span>
+              <span>{currency === "USD" ? formatPrice(walletBalance) : `₦${walletBalance.toLocaleString()}`}</span>
             </Link>
 
             {/* BACK TO WEBSITE BUTTON */}
@@ -365,7 +350,11 @@ export default function CustomerDashboardLayout({
 
         {/* 4. MAIN PAGE BODY (FULL WIDTH - NO EMPTY MARGINS) */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
-          {children}
+          {ready ? (
+            children
+          ) : (
+            <div className="py-24 text-center text-sm font-semibold text-slate-400">Loading your account...</div>
+          )}
         </main>
 
       </div>

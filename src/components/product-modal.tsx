@@ -4,6 +4,10 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useCurrency } from "@/context/currency-context";
 import { Product } from "@/types/product";
+import { useStore } from "@/context/store-context";
+import { api, ApiError, errorMessage } from "@/lib/api";
+import { whatsappLink } from "@/lib/defaults";
+import type { Order } from "@/types/store";
 import {
   X,
   AlertCircle,
@@ -31,8 +35,10 @@ export default function ProductModal({ product, onClose }: ProductModalProps) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [purchaseSuccess, setPurchaseSuccess] = useState(false);
   const [insufficientBalance, setInsufficientBalance] = useState(false);
-  const [userBalance, setUserBalance] = useState<number>(25000);
-  const [deliveredOrder, setDeliveredOrder] = useState<any | null>(null);
+  const { user, setUser, settings } = useStore();
+  const userBalance = user?.walletNGN ?? 0;
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const [deliveredOrder, setDeliveredOrder] = useState<Order | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   if (!product) return null;
@@ -48,65 +54,36 @@ export default function ProductModal({ product, onClose }: ProductModalProps) {
   const totalPriceNGN = product.priceNGN * quantity;
   const totalPriceUSD = (product.priceUSD * quantity).toFixed(2);
 
-  // WhatsApp order direct message link
-  const orderMessage = encodeURIComponent(
-    `Hello! I want to order from NexVPN Store:\n\nProduct: ${product.name}\nQuantity: ${quantity}\nTotal Amount: ₦${totalPriceNGN.toLocaleString()} ($${totalPriceUSD})\n\nPlease provide payment details and delivery.`
+  // WhatsApp order direct message link (store number from admin settings)
+  const whatsappUrl = whatsappLink(
+    settings.whatsappNumber,
+    `Hello! I want to order from ${settings.siteName}:\n\nProduct: ${product.name}\nQuantity: ${quantity}\nTotal Amount: ₦${totalPriceNGN.toLocaleString()} ($${totalPriceUSD})\n\nPlease provide payment details and delivery.`
   );
-  const whatsappUrl = `https://wa.me/?text=${orderMessage}`;
 
-  // Instant Wallet Checkout
-  const handleWalletPurchase = () => {
+  // Instant Wallet Checkout (server checks balance, takes stock and delivers credentials)
+  const handleWalletPurchase = async () => {
     setInsufficientBalance(false);
+    setPurchaseError(null);
+    if (!user) {
+      setPurchaseError("login");
+      return;
+    }
     setIsProcessing(true);
-
     try {
-      const savedBal = localStorage.getItem("user_wallet_balance");
-      const currentBal = savedBal !== null ? parseFloat(savedBal) : 25000;
-      setUserBalance(currentBal);
-
-      if (currentBal < totalPriceNGN) {
-        setIsProcessing(false);
-        setInsufficientBalance(true);
-        return;
-      }
-
-      // Deduct balance
-      const newBalance = currentBal - totalPriceNGN;
-      localStorage.setItem("user_wallet_balance", newBalance.toString());
-
-      // Generate credentials
-      const generatedCreds: string[] = [];
-      const cleanBrand = product.brand.toLowerCase().replace(/\s+/g, "");
-      for (let i = 0; i < quantity; i++) {
-        const randNum = Math.floor(100 + Math.random() * 900);
-        const passNum = Math.floor(1000 + Math.random() * 9000);
-        generatedCreds.push(`${cleanBrand}_user_${randNum}@nexvpn.store : Pass${passNum}!#x`);
-      }
-
-      // Create Order
-      const newOrder = {
-        id: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-        customerEmail: "user@example.com",
-        customerContact: "WhatsApp / Web Checkout",
-        productName: product.name,
-        quantity: quantity,
-        totalNGN: totalPriceNGN,
-        totalUSD: parseFloat(totalPriceUSD),
-        paymentMethod: "Wallet" as const,
-        status: "Delivered" as const,
-        timestamp: "Just now",
-        credentials: generatedCreds,
-      };
-
-      // Save to admin_orders in localStorage
-      const existingOrdersRaw = localStorage.getItem("admin_orders");
-      const existingOrders = existingOrdersRaw ? JSON.parse(existingOrdersRaw) : [];
-      localStorage.setItem("admin_orders", JSON.stringify([newOrder, ...existingOrders]));
-
-      setDeliveredOrder(newOrder);
+      const res = await api<{ order: Order; walletNGN: number }>("/api/orders", {
+        body: { productId: product.id, quantity },
+      });
+      setUser({ ...user, walletNGN: res.walletNGN });
+      setDeliveredOrder(res.order);
       setPurchaseSuccess(true);
-    } catch (e) {
-      console.error(e);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "INSUFFICIENT_BALANCE") {
+        setInsufficientBalance(true);
+      } else if (err instanceof ApiError && err.status === 401) {
+        setPurchaseError("login");
+      } else {
+        setPurchaseError(errorMessage(err));
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -145,7 +122,10 @@ export default function ProductModal({ product, onClose }: ProductModalProps) {
                 Order Successful!
               </h2>
               <p className="text-xs sm:text-sm text-slate-500">
-                Payment verified. Order <span className="font-mono font-bold text-blue-600">{deliveredOrder.id}</span> has been fulfilled automatically.
+                Payment verified. Order <span className="font-mono font-bold text-blue-600">{deliveredOrder.id}</span>{" "}
+                {deliveredOrder.status === "Delivered"
+                  ? "has been fulfilled automatically."
+                  : "is being processed. Our team will deliver your credentials shortly — they will appear in My Orders."}
               </p>
             </div>
 
@@ -273,6 +253,21 @@ export default function ProductModal({ product, onClose }: ProductModalProps) {
                   >
                     <span>Go to Wallet & Fund Account →</span>
                   </Link>
+                </div>
+              )}
+
+              {purchaseError && (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1.5">
+                  {purchaseError === "login" ? (
+                    <>
+                      <div className="font-bold">Please log in to pay with your wallet.</div>
+                      <Link href="/login" onClick={onClose} className="inline-flex font-bold text-rose-700 hover:underline">
+                        Log in or create an account →
+                      </Link>
+                    </>
+                  ) : (
+                    <div className="font-bold">{purchaseError}</div>
+                  )}
                 </div>
               )}
 

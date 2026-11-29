@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
+import { useStore } from "@/context/store-context";
 
 export type Currency = "USD" | "NGN";
 
@@ -17,20 +18,24 @@ interface CurrencyContextType {
 const CurrencyContext = createContext<CurrencyContextType | undefined>(undefined);
 
 export function CurrencyProvider({ children }: { children: React.ReactNode }) {
+  const { settings, settingsLoaded } = useStore();
   const [currency, setCurrencyState] = useState<Currency>("USD");
-  const usdRate = 1550; // Exchange rate
+  const usdRate = Number(settings.usdExchangeRate) || 1550; // 1 USD = X NGN, set in admin settings
 
-  // Load preferred currency from localStorage
+  // Use the visitor's saved choice, otherwise the store's default currency
   useEffect(() => {
+    if (!settingsLoaded) return;
     try {
       const saved = localStorage.getItem("app_currency");
       if (saved === "USD" || saved === "NGN") {
         setCurrencyState(saved);
+      } else if (settings.defaultCurrency === "USD" || settings.defaultCurrency === "NGN") {
+        setCurrencyState(settings.defaultCurrency);
       }
     } catch (e) {
       console.error(e);
     }
-  }, []);
+  }, [settingsLoaded, settings.defaultCurrency]);
 
   const setCurrency = (c: Currency) => {
     setCurrencyState(c);

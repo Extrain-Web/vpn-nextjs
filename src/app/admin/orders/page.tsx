@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { api, ApiError, errorMessage } from "@/lib/api";
+import type { Order } from "@/types/store";
 import {
   FileText,
   Search,
@@ -17,112 +19,17 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-interface Order {
-  id: string;
-  customerEmail: string;
-  customerContact: string;
-  productName: string;
-  quantity: number;
-  totalNGN: number;
-  totalUSD: number;
-  paymentMethod: "Wallet" | "WhatsApp" | "USDT";
-  status: "Delivered" | "Processing" | "Replaced" | "Refunded";
-  timestamp: string;
-  credentials: string[];
-}
 
 export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState<Order[]>([
-    {
-      id: "ORD-9842",
-      customerEmail: "tobi.crypto@gmail.com",
-      customerContact: "+234 809 111 2233",
-      productName: "NordVPN | 1 MONTH Premium Account 1 Device",
-      quantity: 1,
-      totalNGN: 1650,
-      totalUSD: 1.05,
-      paymentMethod: "Wallet",
-      status: "Delivered",
-      timestamp: "5 minutes ago",
-      credentials: ["tobi_nord_usr:SecurePass881#@nord"],
-    },
-    {
-      id: "ORD-9841",
-      customerEmail: "alex.pro@gmail.com",
-      customerContact: "@alex_trade (TG)",
-      productName: "9 Proxy = 20 IPs Lifetime Activation",
-      quantity: 1,
-      totalNGN: 1999,
-      totalUSD: 1.3,
-      paymentMethod: "USDT",
-      status: "Delivered",
-      timestamp: "28 minutes ago",
-      credentials: ["9PRX-KEY-8891-2290-A882-9901"],
-    },
-    {
-      id: "ORD-9840",
-      customerEmail: "john_dev21@yahoo.com",
-      customerContact: "+1 555 019 2831",
-      productName: "Google Voice (Call & OTP Access)",
-      quantity: 1,
-      totalNGN: 3700,
-      totalUSD: 2.38,
-      paymentMethod: "Wallet",
-      status: "Replaced",
-      timestamp: "1 hour ago",
-      credentials: ["gv_usa_john21@gmail.com:Pass99812! - Ph: +1 (202) 555-0143"],
-    },
-    {
-      id: "ORD-9839",
-      customerEmail: "samuel.trader@proton.me",
-      customerContact: "@samuel_fx (TG)",
-      productName: "ExpressVPN For PC (1 Month Private Key)",
-      quantity: 2,
-      totalNGN: 3700,
-      totalUSD: 2.38,
-      paymentMethod: "WhatsApp",
-      status: "Delivered",
-      timestamp: "3 hours ago",
-      credentials: [
-        "EXPR-PC-ACT-9918-2231-8890",
-        "EXPR-PC-ACT-9918-2231-8891",
-      ],
-    },
-    {
-      id: "ORD-9838",
-      customerEmail: "david.rich@gmail.com",
-      customerContact: "+234 701 444 8899",
-      productName: "2010-2023 USA OLD GMAIL With Cookies",
-      quantity: 5,
-      totalNGN: 4750,
-      totalUSD: 3.05,
-      paymentMethod: "Wallet",
-      status: "Delivered",
-      timestamp: "5 hours ago",
-      credentials: [
-        "oldusgmail01@gmail.com:Pass2010#",
-        "oldusgmail02@gmail.com:Pass2010#",
-        "oldusgmail03@gmail.com:Pass2010#",
-        "oldusgmail04@gmail.com:Pass2010#",
-        "oldusgmail05@gmail.com:Pass2010#",
-      ],
-    },
-  ]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_orders");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setOrders(parsed);
-        }
-      } else {
-        localStorage.setItem("admin_orders", JSON.stringify(orders));
-      }
-    } catch (e) {
-      console.error(e);
-    }
+    api<{ orders: Order[] }>("/api/admin/orders")
+      .then(({ orders }) => setOrders(orders))
+      .catch((e) => alert(errorMessage(e)))
+      .finally(() => setLoading(false));
   }, []);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -146,32 +53,30 @@ export default function AdminOrdersPage() {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const handleIssueReplacement = (orderId: string) => {
-    const updated = orders.map((o) =>
-      o.id === orderId
-        ? {
-            ...o,
-            status: "Replaced" as const,
-            credentials: [
-              `REPLACEMENT-${Date.now().toString().slice(-4)}:NewSecretPass2026!`,
-            ],
-          }
-        : o
-    );
-    setOrders(updated);
+  // deliver: finish a Processing order; replace: warranty replacement; refund: money back to wallet
+  const runOrderAction = async (orderId: string, action: "deliver" | "replace" | "refund") => {
+    if (action === "refund" && !confirm("Refund this order? The amount goes back to the customer's wallet.")) return;
+    setBusy(true);
     try {
-      localStorage.setItem("admin_orders", JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
-    }
-    if (selectedOrder && selectedOrder.id === orderId) {
-      setSelectedOrder({
-        ...selectedOrder,
-        status: "Replaced",
-        credentials: [
-          `REPLACEMENT-${Date.now().toString().slice(-4)}:NewSecretPass2026!`,
-        ],
-      });
+      let res: { order: Order };
+      try {
+        res = await api<{ order: Order }>(`/api/admin/orders/${encodeURIComponent(orderId)}/fulfill`, { body: { action } });
+      } catch (err) {
+        if (!(err instanceof ApiError && err.code === "NEED_MANUAL")) throw err;
+        const typed = prompt(
+          `${err.message}\n\nPaste ${err.data.needed} credential(s), separated by " | " :`
+        );
+        if (!typed || !typed.trim()) return;
+        res = await api<{ order: Order }>(`/api/admin/orders/${encodeURIComponent(orderId)}/fulfill`, {
+          body: { action, credentials: typed.split("|").map((c) => c.trim()).filter(Boolean) },
+        });
+      }
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)));
+      setSelectedOrder((cur) => (cur && cur.id === orderId ? res.order : cur));
+    } catch (err) {
+      alert(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -233,7 +138,7 @@ export default function AdminOrdersPage() {
         </div>
 
         <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl overflow-x-auto">
-          {["ALL", "Delivered", "Replaced", "Processing"].map((st) => (
+          {["ALL", "Delivered", "Processing", "Replaced", "Refunded"].map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
@@ -334,6 +239,11 @@ export default function AdminOrdersPage() {
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
                         <Clock className="w-3.5 h-3.5 text-amber-600" />
                         Processing
+                      </span>
+                    )}
+                    {ord.status === "Refunded" && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">
+                        Refunded
                       </span>
                     )}
                   </td>
@@ -438,15 +348,37 @@ export default function AdminOrdersPage() {
                   <span>1-Hour Warranty Replacement Control</span>
                 </div>
                 <p className="text-xs text-amber-800 leading-relaxed">
-                  If the buyer reports an invalid login within 1 hour, clicking below generates and delivers a fresh replacement account immediately.
+                  If the buyer reports an invalid login within the warranty window, issue a replacement from the uploaded logs (or type one manually). Refund returns the money to the customer&apos;s wallet.
                 </p>
-                <button
-                  onClick={() => handleIssueReplacement(selectedOrder.id)}
-                  className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Issue New Replacement Account</span>
-                </button>
+                {selectedOrder.status === "Processing" && (
+                  <button
+                    disabled={busy}
+                    onClick={() => runOrderAction(selectedOrder.id, "deliver")}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Deliver Missing Credentials</span>
+                  </button>
+                )}
+                {selectedOrder.status !== "Refunded" && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      disabled={busy}
+                      onClick={() => runOrderAction(selectedOrder.id, "replace")}
+                      className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Issue Replacement</span>
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => runOrderAction(selectedOrder.id, "refund")}
+                      className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      <span>Refund to Wallet</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 

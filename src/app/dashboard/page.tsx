@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useStore } from "@/context/store-context";
+import { api } from "@/lib/api";
+import type { Order } from "@/types/store";
 import { useCurrency } from "@/context/currency-context";
 import {
   Wallet,
@@ -23,110 +26,28 @@ import {
   TrendingUp,
 } from "lucide-react";
 
-interface CustomerOrder {
-  id: string;
-  customerEmail: string;
-  customerContact: string;
-  productName: string;
-  quantity: number;
-  totalNGN: number;
-  totalUSD: number;
-  paymentMethod: string;
-  status: "Delivered" | "Processing" | "Replaced" | "Refunded";
-  timestamp: string;
-  credentials: string[];
-}
+type CustomerOrder = Order;
 
 export default function CustomerDashboardPage() {
   const { formatPrice, formatSecondary, currency } = useCurrency();
-  const [balanceNGN, setBalanceNGN] = useState<number>(25000);
-  const [userName, setUserName] = useState<string>("User");
-  const [userEmail, setUserEmail] = useState<string>("user@example.com");
-  const [userPhone, setUserPhone] = useState<string>("");
+  const { user } = useStore();
+  const balanceNGN = user?.walletNGN ?? 0;
+  const userName = user?.name ?? "";
+  const userEmail = user?.email ?? "";
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [demoAdded, setDemoAdded] = useState(false);
+  const demoAdded = false;
 
   useEffect(() => {
-    try {
-      const savedName = localStorage.getItem("user_name");
-      if (savedName) setUserName(savedName);
-      const savedEmail = localStorage.getItem("user_email");
-      if (savedEmail) setUserEmail(savedEmail);
-      const savedPhone = localStorage.getItem("user_phone");
-      if (savedPhone) setUserPhone(savedPhone);
-
-      const savedBalance = localStorage.getItem("user_wallet_balance");
-      if (savedBalance !== null) {
-        setBalanceNGN(parseFloat(savedBalance));
-      } else {
-        localStorage.setItem("user_wallet_balance", "25000");
-        setBalanceNGN(25000);
-      }
-
-      const storedOrders = localStorage.getItem("admin_orders");
-      if (storedOrders) {
-        const parsed = JSON.parse(storedOrders);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setOrders(parsed);
-          return;
-        }
-      }
-
-      const defaultOrders: CustomerOrder[] = [
-        {
-          id: "ORD-9842",
-          customerEmail: "user@example.com",
-          customerContact: "+234 809 111 2233",
-          productName: "NordVPN | 1 MONTH Premium Account 1 Device",
-          quantity: 1,
-          totalNGN: 1650,
-          totalUSD: 1.05,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "10 minutes ago",
-          credentials: ["nord_user_991@nexvpn.store : SecurePass881#@nord"],
-        },
-        {
-          id: "ORD-9838",
-          customerEmail: "user@example.com",
-          customerContact: "+234 701 444 8899",
-          productName: "2010-2023 USA OLD GMAIL With Cookies",
-          quantity: 2,
-          totalNGN: 1900,
-          totalUSD: 1.22,
-          paymentMethod: "Wallet",
-          status: "Delivered",
-          timestamp: "2 hours ago",
-          credentials: [
-            "oldusgmail01@gmail.com : Pass2010#recovery",
-            "oldusgmail02@gmail.com : Pass2010#recovery",
-          ],
-        },
-      ];
-      setOrders(defaultOrders);
-      localStorage.setItem("admin_orders", JSON.stringify(defaultOrders));
-    } catch (e) {
-      console.error(e);
-    }
+    api<{ orders: CustomerOrder[] }>("/api/me/orders")
+      .then(({ orders }) => setOrders(orders))
+      .catch((e) => console.error(e));
   }, []);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopiedKey(id);
     setTimeout(() => setCopiedKey(null), 2500);
-  };
-
-  const handleAddDemoFunds = (amount: number) => {
-    const newBal = balanceNGN + amount;
-    setBalanceNGN(newBal);
-    try {
-      localStorage.setItem("user_wallet_balance", newBal.toString());
-      setDemoAdded(true);
-      setTimeout(() => setDemoAdded(false), 3000);
-    } catch (e) {
-      console.error(e);
-    }
   };
 
   const latestOrder = orders.length > 0 ? orders[0] : null;
@@ -189,14 +110,13 @@ export default function CustomerDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            onClick={() => handleAddDemoFunds(10000)}
+          <Link
+            href="/dashboard/wallet"
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
-            title="Add ₦10,000 for instant testing"
           >
             <PlusCircle className="w-4 h-4 text-emerald-600" />
-            <span>+ ₦10k Demo Balance</span>
-          </button>
+            <span>Fund Wallet</span>
+          </Link>
 
           <Link
             href="/products"

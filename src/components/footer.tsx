@@ -3,8 +3,12 @@
 import React from "react";
 import Link from "next/link";
 import { ShieldCheck, MessageCircle, Send, CheckCircle2 } from "lucide-react";
+import BrandName from "@/components/brand-name";
+import { useStore } from "@/context/store-context";
+import { whatsappLink } from "@/lib/defaults";
 
 export default function Footer() {
+  const { settings } = useStore();
   return (
     <footer className="w-full bg-white border-t border-slate-200 pt-14 pb-10 text-slate-600">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
@@ -19,7 +23,7 @@ export default function Footer() {
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <span className="text-xl font-bold tracking-tight text-slate-900">
-                Nex<span className="text-blue-600">VPN</span>
+                <BrandName accentClass="text-blue-600" />
               </span>
             </Link>
             <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
@@ -114,7 +118,7 @@ export default function Footer() {
             </p>
             <div className="space-y-2 pt-1">
               <a
-                href="https://t.me"
+                href={settings.telegramChannel || "https://t.me"}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-blue-600 transition-colors"
@@ -123,7 +127,7 @@ export default function Footer() {
                 <span>Telegram Official Channel</span>
               </a>
               <a
-                href="https://wa.me"
+                href={whatsappLink(settings.whatsappNumber)}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-emerald-600 transition-colors"
@@ -139,7 +143,7 @@ export default function Footer() {
         {/* BOTTOM COPYRIGHT (STATIC YEAR TO FIX PRERENDER ERROR) */}
         <div className="pt-8 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <div>
-            © 2026 NexVPN Store. All rights reserved.
+            © 2026 {settings.siteName}. All rights reserved.
           </div>
           <div className="text-slate-400">
             Secure Digital Delivery & Verified Logs Store

@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { api, errorMessage } from "@/lib/api";
+import type { Deposit } from "@/types/store";
 import {
   CreditCard,
   Search,
@@ -14,73 +16,16 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
-interface DepositRequest {
-  id: string;
-  customerEmail: string;
-  method: "USDT (TRC-20)" | "Bitcoin (BTC)" | "Direct Bank Transfer";
-  amountNGN: number;
-  amountUSD: number;
-  txHash: string;
-  status: "Pending" | "Approved" | "Rejected";
-  timestamp: string;
-}
+type DepositRequest = Deposit;
 
 export default function AdminDepositsPage() {
-  const [deposits, setDeposits] = useState<DepositRequest[]>([
-    {
-      id: "DEP-7719",
-      customerEmail: "tobi.crypto@gmail.com",
-      method: "USDT (TRC-20)",
-      amountNGN: 15500,
-      amountUSD: 10.0,
-      txHash: "4c7a6f8b9e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b",
-      status: "Pending",
-      timestamp: "12 minutes ago",
-    },
-    {
-      id: "DEP-7718",
-      customerEmail: "emeka.fx@yahoo.com",
-      method: "Direct Bank Transfer",
-      amountNGN: 31000,
-      amountUSD: 20.0,
-      txHash: "REF-NIP-99812-GTB",
-      status: "Pending",
-      timestamp: "35 minutes ago",
-    },
-    {
-      id: "DEP-7717",
-      customerEmail: "john_dev21@yahoo.com",
-      method: "USDT (TRC-20)",
-      amountNGN: 7750,
-      amountUSD: 5.0,
-      txHash: "9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b",
-      status: "Approved",
-      timestamp: "3 hours ago",
-    },
-    {
-      id: "DEP-7716",
-      customerEmail: "unknown_user@proton.me",
-      method: "Bitcoin (BTC)",
-      amountNGN: 15500,
-      amountUSD: 10.0,
-      txHash: "INVALID-TX-TEST",
-      status: "Rejected",
-      timestamp: "1 day ago",
-    },
-  ]);
+  const [deposits, setDeposits] = useState<DepositRequest[]>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_deposits");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setDeposits(parsed);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
+    api<{ deposits: DepositRequest[] }>("/api/admin/deposits")
+      .then(({ deposits }) => setDeposits(deposits))
+      .catch((e) => alert(errorMessage(e)));
   }, []);
 
   const [activeTab, setActiveTab] = useState<"ALL" | "Pending" | "Approved" | "Rejected">("ALL");
@@ -91,28 +36,33 @@ export default function AdminDepositsPage() {
     setTimeout(() => setFeedback(null), 3000);
   };
 
-  const handleApprove = (id: string, email: string, amountNGN: number) => {
-    const updated = deposits.map((d) => (d.id === id ? { ...d, status: "Approved" as const } : d));
-    setDeposits(updated);
+  const reviewDeposit = async (id: string, action: "approve" | "reject") => {
+    setBusyId(id);
     try {
-      localStorage.setItem("admin_deposits", JSON.stringify(updated));
-      const currentBal = parseFloat(localStorage.getItem("user_wallet_balance") || "25000");
-      localStorage.setItem("user_wallet_balance", (currentBal + amountNGN).toString());
-    } catch (e) {
-      console.error(e);
+      const { deposit } = await api<{ deposit: DepositRequest }>(`/api/admin/deposits/${encodeURIComponent(id)}`, {
+        body: { action },
+      });
+      setDeposits((prev) => prev.map((d) => (d.id === id ? deposit : d)));
+      return deposit;
+    } catch (err) {
+      alert(errorMessage(err));
+      return null;
+    } finally {
+      setBusyId(null);
     }
-    showFeedback(`Approved deposit ${id}! Credited ₦${amountNGN.toLocaleString()} to ${email}.`);
   };
 
-  const handleReject = (id: string) => {
-    const updated = deposits.map((d) => (d.id === id ? { ...d, status: "Rejected" as const } : d));
-    setDeposits(updated);
-    try {
-      localStorage.setItem("admin_deposits", JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
+  const handleApprove = async (id: string, email: string, amountNGN: number) => {
+    if (!confirm(`Approve ${id} and credit ₦${amountNGN.toLocaleString()} to ${email}? Only approve after you have confirmed the payment arrived.`)) return;
+    if (await reviewDeposit(id, "approve")) {
+      showFeedback(`Approved deposit ${id}! Credited ₦${amountNGN.toLocaleString()} to ${email}.`);
     }
-    showFeedback(`Deposit ${id} has been rejected.`);
+  };
+
+  const handleReject = async (id: string) => {
+    if (await reviewDeposit(id, "reject")) {
+      showFeedback(`Deposit ${id} has been rejected.`);
+    }
   };
 
   const filteredDeposits = deposits.filter((d) => {

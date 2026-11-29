@@ -3,6 +3,9 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { api, errorMessage } from "@/lib/api";
+import { useStore } from "@/context/store-context";
+import type { SiteSettings } from "@/types/store";
 import {
   Settings,
   ShieldCheck,
@@ -24,54 +27,38 @@ import {
 export default function AdminSettingsPage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Settings State
-  const [siteSettings, setSiteSettings] = useState({
-    siteName: "NexVPN",
-    siteTagline: "Premium VPN Accounts, Residential Proxies & Digital Logs",
-    logoType: "icon", // 'icon' or 'custom_image'
-    logoImageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80",
-    primaryColor: "blue", // blue, indigo, emerald, violet
-    whatsappNumber: "+234 812 345 6789",
-    whatsappLink: "https://wa.me/2348123456789",
-    telegramChannel: "https://t.me/nexvpn_official",
-    telegramGroup: "https://t.me/nexvpn_community",
-    supportEmail: "support@nexvpnstore.com",
-    announcementEnabled: true,
-    announcementText: "⚡ Fast 24/7 Delivery Active | All VPNs Come With 1-Hour Replacement Warranty!",
-    announcementBg: "bg-blue-600",
-    defaultCurrency: "NGN",
-    usdExchangeRate: "1550", // 1 USD = 1550 NGN
-    warrantyDurationHours: "1",
-    warrantyPolicyText:
-      "All purchases come with a strict 1-Hour Replacement Warranty from the exact timestamp of delivery. Test credentials immediately. No password or email changes allowed on shared accounts.",
-    usdtTrc20Address: "TQn9Y2khEsLJW1ChVWFMSMeSTow5KaxnSE",
-    btcAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
-  });
+  // Settings State (loaded from the database)
+  const { settings, settingsLoaded, setSettings } = useStore();
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(settings);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("admin_site_settings");
-      if (stored) {
-        setSiteSettings(JSON.parse(stored));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
+    if (settingsLoaded) setSiteSettings(settings);
+    // only when the first load finishes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsLoaded]);
 
   const handleChange = (field: string, value: string | boolean) => {
     setSiteSettings((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
-      localStorage.setItem("admin_site_settings", JSON.stringify(siteSettings));
+      const { settings: saved } = await api<{ settings: SiteSettings }>("/api/admin/settings", {
+        method: "PUT",
+        body: siteSettings,
+      });
+      setSiteSettings(saved);
+      setSettings(saved);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
-      console.error(err);
+      alert(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
   };
 
   return (
@@ -201,6 +188,7 @@ export default function AdminSettingsPage() {
                   <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 overflow-hidden">
                     {siteSettings.logoImageUrl ? (
                       <Image
+                        unoptimized
                         src={siteSettings.logoImageUrl}
                         alt="Logo"
                         width={40}
@@ -256,6 +244,7 @@ export default function AdminSettingsPage() {
                 ) : (
                   <div className="w-9 h-9 rounded-xl overflow-hidden border border-slate-200">
                     <Image
+                      unoptimized
                       src={siteSettings.logoImageUrl}
                       alt="Logo"
                       width={36}
@@ -522,6 +511,48 @@ export default function AdminSettingsPage() {
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:outline-none transition-all"
               />
             </div>
+
+            <div className="pt-2 text-xs font-bold uppercase tracking-wider text-slate-500">Bank Transfer Details</div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Bank Name
+              </label>
+              <input
+                type="text"
+                value={siteSettings.bankName}
+                onChange={(e) => handleChange("bankName", e.target.value)}
+                placeholder="e.g. GTBank"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Account Number
+              </label>
+              <input
+                type="text"
+                value={siteSettings.bankAccountNumber}
+                onChange={(e) => handleChange("bankAccountNumber", e.target.value)}
+                placeholder="0123456789"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Account Name
+              </label>
+              <input
+                type="text"
+                value={siteSettings.bankAccountName}
+                onChange={(e) => handleChange("bankAccountName", e.target.value)}
+                placeholder="Your business name"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all"
+              />
+            </div>
+            </div>
           </div>
         </div>
 
@@ -529,10 +560,11 @@ export default function AdminSettingsPage() {
         <div className="flex items-center justify-between pt-4">
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/25 active:scale-95 transition-all"
+            disabled={saving}
+            className="disabled:opacity-60 inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/25 active:scale-95 transition-all"
           >
             <Save className="w-4 h-4" />
-            <span>Save All Global Settings</span>
+            <span>{saving ? "Saving..." : "Save All Global Settings"}</span>
           </button>
           <span className="text-xs text-slate-500">Changes reflect immediately across live storefront.</span>
         </div>
