@@ -44,6 +44,7 @@ export interface SiteSettings {
   warrantyPolicyText: string;
   usdtTrc20Address: string;
   btcAddress: string;
+  binancePayId: string;
   bankName: string;
   bankAccountNumber: string;
   bankAccountName: string;
@@ -176,7 +177,7 @@ export interface Order {
   customerName: string | null;
 }
 
-export type DepositMethod = "USDT (TRC-20)" | "Bitcoin (BTC)" | "Direct Bank Transfer";
+export type DepositMethod = "USDT (TRC-20)" | "Bitcoin (BTC)" | "Binance Pay" | "Direct Bank Transfer";
 export type DepositStatus = "Pending" | "Approved" | "Rejected";
 
 export interface Deposit {

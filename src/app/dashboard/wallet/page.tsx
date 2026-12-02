@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Bitcoin, Building2, Check, Coins, Copy, Plus, ReceiptText, Send } from "lucide-react";
+import { Bitcoin, Building2, Check, Coins, Copy, Plus, ReceiptText, Send, Wallet } from "lucide-react";
 import { useCurrency } from "@/context/currency-context";
 import { useAuth } from "@/context/auth-context";
 import { useSite } from "@/context/site-context";
@@ -69,6 +69,7 @@ export default function CustomerDashboardWalletPage() {
     [
       { id: "USDT (TRC-20)", label: "USDT TRC-20", icon: Coins, enabled: !!settings.usdtTrc20Address },
       { id: "Bitcoin (BTC)", label: "Bitcoin", icon: Bitcoin, enabled: !!settings.btcAddress },
+      { id: "Binance Pay", label: "Binance Pay", icon: Wallet, enabled: !!settings.binancePayId },
       { id: "Direct Bank Transfer", label: "Bank transfer", icon: Building2, enabled: !!settings.bankAccountNumber },
     ] as const
   ).filter((m) => m.enabled);
@@ -145,7 +146,7 @@ export default function CustomerDashboardWalletPage() {
             <form onSubmit={submit} className="space-y-6">
               <div>
                 <div className="mb-2 text-sm font-medium text-slate-700">1. Payment method</div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {methods.map((m) => {
                     const active = method === m.id;
                     return (
@@ -182,6 +183,15 @@ export default function CustomerDashboardWalletPage() {
                     <>
                       <CopyValue label="Bitcoin address" value={settings.btcAddress} />
                       <Notice kind="warn">Send native BTC only. Credit happens after 1–2 network confirmations.</Notice>
+                    </>
+                  )}
+                  {method === "Binance Pay" && (
+                    <>
+                      <CopyValue label="Binance Pay ID" value={settings.binancePayId} />
+                      <Notice kind="warn">
+                        In the Binance app open <strong>Pay → Send</strong>, paste this Pay ID and send the amount
+                        in USDT. Then paste the Binance Pay <strong>Order ID</strong> below.
+                      </Notice>
                     </>
                   )}
                   {method === "Direct Bank Transfer" && (
@@ -225,7 +235,9 @@ export default function CustomerDashboardWalletPage() {
                       required
                       value={txHash}
                       onChange={(e) => setTxHash(e.target.value)}
-                      placeholder="Paste the TxID or bank reference"
+                      placeholder={
+                        method === "Binance Pay" ? "Paste the Binance Pay Order ID" : "Paste the TxID or bank reference"
+                      }
                       className={`${inputCls} font-mono text-[13px]`}
                     />
                   </Field>

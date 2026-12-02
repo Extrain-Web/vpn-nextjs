@@ -7,7 +7,7 @@ import { getSettings } from "./settings";
 import type { UserRow } from "./auth";
 import type { Deposit, DepositMethod, DepositStatus } from "@/lib/types";
 
-export const DEPOSIT_METHODS: DepositMethod[] = ["USDT (TRC-20)", "Bitcoin (BTC)", "Direct Bank Transfer"];
+export const DEPOSIT_METHODS: DepositMethod[] = ["USDT (TRC-20)", "Bitcoin (BTC)", "Binance Pay", "Direct Bank Transfer"];
 
 interface DepositRow {
   id: string;
