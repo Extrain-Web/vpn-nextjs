@@ -3,6 +3,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { seedDatabase } from "./seed";
+import { migrateRemoveEmoji } from "./migrations";
 
 /**
  * Local SQLite database (Node.js built-in `node:sqlite`, no external server needed).
@@ -14,7 +15,7 @@ export const DATA_DIR = process.env.DATA_DIR
 export const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
 const DB_FILE = path.join(DATA_DIR, "nexvpn.db");
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 4;
 
 type GlobalWithDb = typeof globalThis & {
   __nexvpnDb?: DatabaseSync;
@@ -92,6 +93,7 @@ function migrate(db: DatabaseSync) {
           brand TEXT NOT NULL,
           brand_logo_text TEXT NOT NULL,
           brand_color TEXT NOT NULL,
+          brand_logo_url TEXT NOT NULL DEFAULT '',
           price_ngn INTEGER NOT NULL,
           price_usd REAL NOT NULL,
           description TEXT NOT NULL DEFAULT '',
@@ -209,6 +211,17 @@ function migrate(db: DatabaseSync) {
           updated_at TEXT NOT NULL
         );
       `);
+    }
+    if (version < 2) {
+      migrateRemoveEmoji(db);
+    }
+    if (version < 3) {
+      // Internal note admins can keep on an order
+      db.exec("ALTER TABLE orders ADD COLUMN admin_note TEXT NOT NULL DEFAULT ''");
+    }
+    if (version < 4) {
+      // Brand logo custom image URL
+      db.exec("ALTER TABLE products ADD COLUMN brand_logo_url TEXT NOT NULL DEFAULT ''");
     }
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     db.exec("COMMIT");

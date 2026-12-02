@@ -1,370 +1,259 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Clock,
-  Send,
-  MessageCircle,
-  CheckCircle2,
-  ExternalLink,
-  AlertCircle,
-} from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ArrowUpRight, Inbox, Mail, MessageCircle, Send } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { useSite } from "@/context/site-context";
 import { useApi } from "@/hooks/use-api";
 import { api, errorMessage } from "@/lib/api-client";
-import { timeAgo } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  Field,
+  Notice,
+  PageHeader,
+  btnPrimary,
+  btnSecondary,
+  inputCls,
+  textareaCls,
+} from "@/components/ui";
 import type { Inquiry, Order } from "@/lib/types";
 
+const ISSUES = [
+  { value: "Invalid Login Credentials", label: "Login doesn't work" },
+  { value: "2FA Code or OTP Required", label: "Asks for 2FA / OTP code" },
+  { value: "Expired Subscription", label: "Subscription expired early" },
+  { value: "Account Locked by Provider", label: "Account locked or suspended" },
+  { value: "Other Technical Inquiries", label: "Something else" },
+];
+
 /** Customer-facing label for a ticket's state. */
-function ticketStatus(t: Inquiry): "New" | "In Review" | "Replied" | "Resolved" {
-  if (t.status === "Resolved") return "Resolved";
-  if (t.adminReply) return "Replied";
-  return t.status === "In Review" ? "In Review" : "New";
+function ticketStatus(t: Inquiry) {
+  if (t.status === "Resolved") return { label: "Resolved", tone: "green" as const };
+  if (t.adminReply) return { label: "Replied", tone: "blue" as const };
+  if (t.status === "In Review") return { label: "In review", tone: "amber" as const };
+  return { label: "Open", tone: "slate" as const };
 }
 
 export default function CustomerDashboardSupportPage() {
   const { user } = useAuth();
   const { settings } = useSite();
-  const warranty = `${settings.warrantyDurationHours}-Hour`;
+  const hours = settings.warrantyDurationHours;
+  const orderParam = useSearchParams().get("orderId");
   const { data: orderData } = useApi<{ orders: Order[] }>("/api/account/orders");
   const { data: ticketData, setData: setTicketData, loading: ticketsLoading } =
     useApi<{ tickets: Inquiry[] }>("/api/account/tickets");
   const orders = orderData?.orders;
-  const myTickets = ticketData?.tickets ?? [];
+  const tickets = ticketData?.tickets ?? [];
 
-  // null = not chosen yet → default to the order passed from "My Orders" (?orderId=...) or the latest one
-  const [chosenOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const orderParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("orderId") : null;
-  const selectedOrderId =
-    chosenOrderId ?? (orders?.find((o) => o.id === orderParam)?.id || orders?.[0]?.id || "");
-  const [issueType, setIssueType] = useState<string>("Invalid Login Credentials");
-  const [message, setMessage] = useState<string>("");
-  const [email, setEmail] = useState<string>(user?.email ?? "");
-  const [phone, setPhone] = useState<string>(user?.phone ?? "");
-  const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
+  // null = not chosen yet → default to the order passed from "Orders" (?orderId=...) or the latest one
+  const [chosenOrderId, setOrderId] = useState<string | null>(null);
+  const orderId = chosenOrderId ?? (orders?.find((o) => o.id === orderParam)?.id || orders?.[0]?.id || "");
+  const [issueType, setIssueType] = useState(ISSUES[0].value);
+  const [message, setMessage] = useState("");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const [phone, setPhone] = useState(user?.phone ?? "");
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
-  const handleSubmitTicket = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
+    setNotice(null);
     if (!message.trim()) {
-      setFormError("Please describe your issue.");
+      setNotice({ kind: "error", text: "Please describe the problem." });
       return;
     }
     setSubmitting(true);
     try {
       const res = await api<{ ticket: Inquiry }>("/api/account/tickets", {
-        body: { orderId: selectedOrderId, issueType, message: message.trim(), email: email.trim(), phone: phone.trim() },
+        body: { orderId, issueType, message: message.trim(), email: email.trim(), phone: phone.trim() },
       });
-      setTicketData({ tickets: [res.ticket, ...myTickets] });
-      setSubmitSuccess(true);
+      setTicketData({ tickets: [res.ticket, ...tickets] });
       setMessage("");
-      setTimeout(() => setSubmitSuccess(false), 5000);
+      setNotice({ kind: "ok", text: `Ticket ${res.ticket.id} sent. We'll reply here and on your contact as soon as possible.` });
     } catch (err) {
-      setFormError(errorMessage(err));
+      setNotice({ kind: "error", text: errorMessage(err) });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const channels = [
+    { label: "WhatsApp", detail: "Fastest way to reach us", href: settings.whatsappLink, icon: MessageCircle },
+    { label: "Telegram", detail: "Updates and stock drops", href: settings.telegramChannel, icon: Send },
+    {
+      label: "Email",
+      detail: settings.supportEmail,
+      href: settings.supportEmail ? `mailto:${settings.supportEmail}` : "",
+      icon: Mail,
+    },
+  ].filter((c) => c.href);
+
   return (
-    <div className="space-y-6 w-full pb-8">
-      {/* 1. TOP HEADER */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold mb-1">
-            <Clock className="w-3.5 h-3.5" />
-            <span>Guaranteed {warranty} Replacement Protection</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            Support & {warranty} Warranty Desk
-          </h1>
-          <p className="text-sm text-slate-500 max-w-xl mt-1">
-            Need help with your VPN account or instant replacement for delivered credentials? Submit a ticket or message our 24/7 care team.
-          </p>
-        </div>
+    <div className="w-full space-y-6 pb-10">
+      <PageHeader
+        title="Support"
+        description={`Get help with an order or claim a free replacement within ${hours} hour${hours === 1 ? "" : "s"} of purchase.`}
+        actions={
+          settings.whatsappLink && (
+            <a href={settings.whatsappLink} target="_blank" rel="noopener noreferrer" className={btnSecondary}>
+              <MessageCircle className="h-4 w-4 text-emerald-600" />
+              Chat on WhatsApp
+            </a>
+          )
+        }
+      />
 
-        <div className="flex items-center gap-3 shrink-0">
-          <a
-            href={settings.whatsappLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all active:scale-95"
-          >
-            <MessageCircle className="w-4 h-4" />
-            <span>WhatsApp 24/7</span>
-          </a>
-        </div>
-      </div>
-
-      {/* 2. THREE CONTACT CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <a
-          href={settings.whatsappLink}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="p-5 bg-white hover:bg-emerald-50/50 rounded-2xl border border-slate-200 hover:border-emerald-300 shadow-xs transition-all group flex items-start gap-3.5"
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+        {/* NEW TICKET */}
+        <Card
+          className="xl:col-span-8"
+          title="New ticket"
+          description="Tell us what went wrong. Include any error message you see."
         >
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <MessageCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="text-sm font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
-              WhatsApp Support
-            </h4>
-            <p className="text-xs text-slate-500 mt-0.5">Instant chat with human technician.</p>
-            <span className="text-[11px] font-bold text-emerald-600 mt-2 inline-flex items-center gap-1">
-              <span>Open WhatsApp</span>
-              <ExternalLink className="w-3 h-3" />
-            </span>
-          </div>
-        </a>
-
-        <a
-          href={settings.telegramChannel}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="p-5 bg-white hover:bg-sky-50/50 rounded-2xl border border-slate-200 hover:border-sky-300 shadow-xs transition-all group flex items-start gap-3.5"
-        >
-          <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 text-sky-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <Send className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="text-sm font-bold text-slate-900 group-hover:text-sky-700 transition-colors">
-              Telegram Channel
-            </h4>
-            <p className="text-xs text-slate-500 mt-0.5">Real-time alerts, stock drops & bot.</p>
-            <span className="text-[11px] font-bold text-sky-600 mt-2 inline-flex items-center gap-1">
-              <span>Join Telegram</span>
-              <ExternalLink className="w-3 h-3" />
-            </span>
-          </div>
-        </a>
-
-        <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-start gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-purple-50 border border-purple-200 text-purple-600 flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="text-sm font-bold text-slate-900">
-              {warranty} Warranty Rule
-            </h4>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Valid for {settings.warrantyDurationHours * 60} minutes from time of purchase.
-            </p>
-            <span className="text-[11px] font-bold text-purple-600 mt-2 block">
-              100% Free Replacement
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. TICKET SUBMISSION FORM */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-7 shadow-xs space-y-6">
-        <div>
-          <h3 className="text-base sm:text-lg font-black text-slate-900">
-            Submit {warranty} Replacement / Support Ticket
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            If your purchased login is incorrect or locked, submit your request here. Our admin team will investigate immediately.
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmitTicket} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Select Order ID
-              </label>
-              <select
-                value={selectedOrderId}
-                onChange={(e) => setSelectedOrderId(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold"
-              >
-                <option value="">General question (no order)</option>
-                {(orders ?? []).map((ord) => (
-                  <option key={ord.id} value={ord.id}>
-                    {ord.id} — {ord.productName}
-                  </option>
-                ))}
-              </select>
+          <form onSubmit={submit} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Order">
+                <select value={orderId} onChange={(e) => setOrderId(e.target.value)} className={`${inputCls} cursor-pointer`}>
+                  <option value="">General question (no order)</option>
+                  {(orders ?? []).map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.id} — {o.productName}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Problem">
+                <select value={issueType} onChange={(e) => setIssueType(e.target.value)} className={`${inputCls} cursor-pointer`}>
+                  {ISSUES.map((i) => (
+                    <option key={i.value} value={i.value}>
+                      {i.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Email" required>
+                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="WhatsApp / Telegram">
+                <input
+                  type="text"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+234... or @username"
+                  className={inputCls}
+                />
+              </Field>
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Issue Category
-              </label>
-              <select
-                value={issueType}
-                onChange={(e) => setIssueType(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold"
-              >
-                <option value="Invalid Login Credentials">Invalid Login Credentials (Wrong Pass/Email)</option>
-                <option value="2FA Code or OTP Required">2FA Authentication or OTP Required</option>
-                <option value="Expired Subscription">Subscription Expired Prematurely</option>
-                <option value="Account Locked by Provider">Account Suspended or Locked by Provider</option>
-                <option value="Other Technical Inquiries">Other Technical Inquiries</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Contact Email
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="user@example.com"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                WhatsApp Phone / Contact
-              </label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+234 809 111 2233"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Detailed Description of the Problem
-              </label>
+            <Field label="Details" required>
               <textarea
                 required
-                rows={3}
+                rows={5}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Describe what error appears when you try to log into the application..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                placeholder="e.g. The password is rejected when I sign in on the NordVPN app."
+                className={textareaCls}
               />
+            </Field>
+
+            {notice && <Notice kind={notice.kind}>{notice.text}</Notice>}
+
+            <div className="flex justify-end border-t border-slate-100 pt-5">
+              <button type="submit" disabled={submitting} className={btnPrimary}>
+                <Send className="h-4 w-4" />
+                {submitting ? "Sending..." : "Send ticket"}
+              </button>
             </div>
-          </div>
+          </form>
+        </Card>
 
-          {formError && (
-            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs sm:text-sm font-bold flex items-center gap-2.5">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>{formError}</span>
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-60"
-            >
-              <Send className="w-4 h-4" />
-              <span>{submitting ? "Submitting..." : "Submit Warranty Claim Ticket"}</span>
-            </button>
-          </div>
-
-          {submitSuccess && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs sm:text-sm font-bold flex items-center gap-2.5 animate-in fade-in duration-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Ticket submitted successfully! Admin will review and provide a fresh account within minutes.</span>
-            </div>
-          )}
-        </form>
-      </div>
-
-      {/* 4. TICKET HISTORY TABLE */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">
-              My Support & Warranty Tickets
-            </h3>
-            <p className="text-xs text-slate-500">
-              History of your submitted requests.
-            </p>
-          </div>
-          <span className="text-xs font-bold text-slate-500">
-            Total {myTickets.length} Tickets
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[500px]">
-            <thead>
-              <tr className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                <th className="py-3 px-4 sm:px-6">Ticket ID</th>
-                <th className="py-3 px-4 sm:px-6">Subject</th>
-                <th className="py-3 px-4 sm:px-6">Time</th>
-                <th className="py-3 px-4 sm:px-6 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-              {ticketsLoading && myTickets.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-8 text-center text-xs text-slate-400">Loading tickets...</td>
-                </tr>
-              )}
-              {!ticketsLoading && myTickets.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-8 text-center text-xs text-slate-500">
-                    You have not submitted any tickets yet.
-                  </td>
-                </tr>
-              )}
-              {myTickets.map((t) => {
-                const status = ticketStatus(t);
-                return (
-                  <tr key={t.id} className="hover:bg-slate-50/80 transition-colors align-top">
-                    <td className="py-3.5 px-4 sm:px-6 font-mono font-bold text-blue-600">
-                      {t.id}
-                    </td>
-                    <td className="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">
-                      {t.subject}
-                      {t.adminReply && (
-                        <div className="mt-1.5 p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-medium text-blue-900 leading-relaxed whitespace-pre-wrap">
-                          <span className="font-bold">Support reply: </span>
-                          {t.adminReply}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 sm:px-6 text-slate-500 text-xs whitespace-nowrap">
-                      {timeAgo(t.createdAt)}
-                    </td>
-                    <td className="py-3.5 px-4 sm:px-6 text-right">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
-                          status === "Resolved"
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : status === "Replied"
-                            ? "bg-blue-50 text-blue-700 border border-blue-200"
-                            : "bg-amber-50 text-amber-700 border border-amber-200"
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            status === "Resolved"
-                              ? "bg-emerald-500"
-                              : status === "Replied"
-                              ? "bg-blue-500"
-                              : "bg-amber-500"
-                          }`}
-                        />
-                        <span>{status}</span>
+        <div className="space-y-6 xl:col-span-4">
+          {channels.length > 0 && (
+            <Card title="Contact us" bodyClassName="p-2">
+              <ul>
+                {channels.map((c) => (
+                  <li key={c.label}>
+                    <a
+                      href={c.href}
+                      target={c.href.startsWith("http") ? "_blank" : undefined}
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-3 rounded-md px-3 py-2.5 transition-colors hover:bg-slate-50"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-500">
+                        <c.icon className="h-4 w-4" />
                       </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-slate-900">{c.label}</span>
+                        <span className="block truncate text-xs text-slate-500">{c.detail}</span>
+                      </span>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Card title="Replacement warranty">
+            <ul className="space-y-2.5 text-sm text-slate-600">
+              {[
+                `Report a broken login within ${hours} hour${hours === 1 ? "" : "s"} of buying it.`,
+                "Pick the order above so we can check it straight away.",
+                "You get a fresh login, or a refund to your wallet if we're out of stock.",
+              ].map((rule) => (
+                <li key={rule} className="flex gap-2.5">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
+                  {rule}
+                </li>
+              ))}
+            </ul>
+          </Card>
         </div>
       </div>
+
+      {/* TICKETS */}
+      <Card
+        title="My tickets"
+        actions={<span className="text-sm text-slate-500">{tickets.length} total</span>}
+        bodyClassName=""
+      >
+        {ticketsLoading && !ticketData ? (
+          <div className="px-5 py-12 text-center text-sm text-slate-400">Loading...</div>
+        ) : tickets.length === 0 ? (
+          <EmptyState icon={Inbox} title="No tickets yet" description="Requests you send appear here with our replies." />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {tickets.map((t) => {
+              const status = ticketStatus(t);
+              return (
+                <li key={t.id} className="px-5 py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-900">{t.subject}</div>
+                      <div className="mt-0.5 text-sm text-slate-500">
+                        <span className="font-mono">{t.id}</span>
+                        {t.orderId && <> · Order {t.orderId}</>} · {formatDateTime(t.createdAt)}
+                      </div>
+                    </div>
+                    <Badge tone={status.tone}>{status.label}</Badge>
+                  </div>
+                  {t.adminReply && (
+                    <div className="mt-3 rounded-md border border-blue-100 bg-blue-50/60 px-4 py-3 text-sm">
+                      <div className="mb-1 text-xs font-semibold text-blue-700">
+                        Reply from support{t.repliedAt && ` · ${formatDateTime(t.repliedAt)}`}
+                      </div>
+                      <p className="whitespace-pre-wrap leading-relaxed text-slate-700">{t.adminReply}</p>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }
