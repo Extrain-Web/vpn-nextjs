@@ -2,9 +2,33 @@
 
 import React from "react";
 import Image from "next/image";
-import { ShieldCheck } from "lucide-react";
 import { useSite } from "@/context/site-context";
 import { splitBrand, isOptimizableImage } from "@/lib/format";
+
+/** Vpn Zone Hub mark: a shield with a "Z" whose ends are two hub nodes. Uses currentColor. */
+export function ZoneHubIcon({ className = "w-6 h-6" }: { className?: string }) {
+  return (
+    <svg viewBox="8 6 48 52" className={className} aria-hidden="true">
+      <path
+        d="M32 9.5 L50 16.5 V30.5 C50 41.8 42.4 50.6 32 54.5 C21.6 50.6 14 41.8 14 30.5 V16.5 Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="4.2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M23.5 22.5 H40.5 L23.5 38.5 H40.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="40.5" cy="22.5" r="3.2" fill="#67e8f9" />
+      <circle cx="23.5" cy="38.5" r="3.2" fill="#67e8f9" />
+    </svg>
+  );
+}
 
 /**
  * The square logo mark. Shows the default shield badge or the custom logo image
@@ -41,7 +65,7 @@ export function LogoMark({
   }
   return (
     <div className={`${className} ${badgeClassName} flex items-center justify-center shrink-0`}>
-      <ShieldCheck className={iconClassName} />
+      <ZoneHubIcon className={iconClassName} />
     </div>
   );
 }
