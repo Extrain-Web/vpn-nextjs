@@ -1,19 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { cacheLife, cacheTag } from "next/cache";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import AppShell from "@/components/app-shell";
 import { getSettings, SITE_SETTINGS_TAG } from "@/lib/server/settings";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+/** One typeface for the whole site (headings, body, numbers and codes). */
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  display: "swap",
 });
 
 /** Cached site title/description; invalidated instantly when the admin saves Website Settings. */
@@ -43,7 +40,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${inter.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 selection:bg-blue-600 selection:text-white">
         <Suspense fallback={<div className="flex-1 min-h-screen bg-slate-50" />}>

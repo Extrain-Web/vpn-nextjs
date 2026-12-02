@@ -15,7 +15,7 @@ export default function AnnouncementBar() {
 
   return (
     <div className="w-full bg-blue-600 text-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 text-center text-xs sm:text-sm font-bold flex items-center justify-center gap-2">
+      <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 py-2 text-center text-xs sm:text-sm font-bold flex items-center justify-center gap-2">
         <Bell className="w-4 h-4 shrink-0 text-cyan-200" />
         <span>{settings.announcementText}</span>
       </div>

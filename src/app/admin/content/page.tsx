@@ -327,12 +327,12 @@ export default function AdminContentPage() {
             <ListEditor
               items={content.aboutServers as unknown as Record<string, string>[]}
               onChange={(v) => set("aboutServers", v as unknown as SiteContent["aboutServers"])}
-              newItem={() => ({ flag: "🌍", city: "New City", ping: "20ms", load: "10%" })}
+              newItem={() => ({ flag: "US", city: "New City", ping: "20ms", load: "10%" })}
               max={10}
               itemLabel="Node"
               addLabel="Add Node"
               fields={[
-                { key: "flag", label: "Flag", className: "sm:col-span-1", placeholder: "🇺🇸" },
+                { key: "flag", label: "Country Code", className: "sm:col-span-1", placeholder: "US" },
                 { key: "city", label: "City", className: "sm:col-span-3" },
                 { key: "ping", label: "Ping", className: "sm:col-span-1" },
                 { key: "load", label: "Load", className: "sm:col-span-1" },
@@ -345,12 +345,12 @@ export default function AdminContentPage() {
             <ListEditor
               items={content.aboutLocations as unknown as Record<string, string>[]}
               onChange={(v) => set("aboutLocations", v as unknown as SiteContent["aboutLocations"])}
-              newItem={() => ({ flag: "🌍", country: "New Country", ping: "25ms" })}
+              newItem={() => ({ flag: "US", country: "New Country", ping: "25ms" })}
               max={24}
               itemLabel="Location"
               addLabel="Add Location"
               fields={[
-                { key: "flag", label: "Flag", className: "sm:col-span-1", placeholder: "🇺🇸" },
+                { key: "flag", label: "Country Code", className: "sm:col-span-1", placeholder: "US" },
                 { key: "country", label: "Country", className: "sm:col-span-4" },
                 { key: "ping", label: "Ping", className: "sm:col-span-1" },
               ]}

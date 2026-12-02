@@ -188,7 +188,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: "nextplus-ms",
-    name: "NEXTPLUS (Microsoft Log In) | TEXTPLUS & NEXTPLUS Login Instructions 🇺🇸",
+    name: "NEXTPLUS (Microsoft Log In) | TEXTPLUS & NEXTPLUS Login Instructions (USA)",
     category: "A - USA TEXTING APP",
     brand: "NextPlus",
     brandLogoText: "NP",
@@ -197,7 +197,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
     priceNGN: 999,
     priceUSD: 1.4,
     isPopular: true,
-    description: "Use OvpnSpider and connect to Japan 🇯🇵. Choose server with 0 mins only then login.",
+    description: "Use OvpnSpider and connect to Japan. Choose server with 0 mins only then login.",
     rules: [
       "Go Textplus App: Tap sign in -> Tap others -> Select sign in with Microsoft.",
       "1-Hour replacement guarantee.",
@@ -207,7 +207,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: "textplus-ms",
-    name: "TEXTPLUS (MICROSOFT LOG IN) | TEXTPLUS & NEXTPLUS Login Instructions 🇺🇸",
+    name: "TEXTPLUS (MICROSOFT LOG IN) | TEXTPLUS & NEXTPLUS Login Instructions (USA)",
     category: "A - USA TEXTING APP",
     brand: "TextPlus",
     brandLogoText: "TP",
@@ -462,9 +462,9 @@ export function seedDatabase(db: DatabaseSync) {
 
     // Products + demo inventory
     const insertProduct = db.prepare(`
-      INSERT INTO products (id, name, category, brand, brand_logo_text, brand_color, price_ngn, price_usd,
+      INSERT INTO products (id, name, category, brand, brand_logo_text, brand_color, brand_logo_url, price_ngn, price_usd,
         description, rules, is_popular, is_active, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, 1, ?, ?, ?)
     `);
     const insertStock = db.prepare(
       "INSERT INTO stock_items (product_id, content, status, created_at) VALUES (?, ?, 'available', ?)"

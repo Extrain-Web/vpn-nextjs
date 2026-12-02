@@ -58,7 +58,14 @@ export default function AdminLayout({
     { name: "Website Settings", href: "/admin/settings", icon: Settings },
   ];
 
-  const currentNav = adminNav.find((item) => item.href === pathname) || {
+  // Highlight the parent menu on nested pages too (e.g. /admin/orders/ORD-123)
+  const activeHref =
+    adminNav
+      .map((item) => item.href)
+      .filter((href) => pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`)))
+      .sort((a, b) => b.length - a.length)[0] ?? "/admin";
+
+  const currentNav = adminNav.find((item) => item.href === activeHref) || {
     name: "Dashboard Overview",
   };
 
@@ -124,7 +131,7 @@ export default function AdminLayout({
             </div>
             {adminNav.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname === item.href;
+              const isActive = activeHref === item.href;
               return (
                 <Link
                   key={item.name}
@@ -159,7 +166,7 @@ export default function AdminLayout({
           >
             <span className="flex items-center gap-2">
               <ArrowLeft className="w-4 h-4 text-blue-400" />
-              <span>← Back to Website</span>
+              <span>Back to Website</span>
             </span>
           </Link>
 
@@ -198,7 +205,7 @@ export default function AdminLayout({
               <nav className="space-y-1">
                 {adminNav.map((item) => {
                   const Icon = item.icon;
-                  const isActive = pathname === item.href;
+                  const isActive = activeHref === item.href;
                   return (
                     <Link
                       key={item.name}
@@ -231,7 +238,7 @@ export default function AdminLayout({
                 className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>← Back to Website</span>
+                <span>Back to Website</span>
               </Link>
               <button
                 onClick={handleAdminLogout}
@@ -284,7 +291,7 @@ export default function AdminLayout({
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-              <span>Live Site ↗</span>
+              <span>Live Site</span>
             </Link>
           </div>
         </header>

@@ -84,7 +84,7 @@ export default function HeroSlider({ slidesOverride }: { slidesOverride?: HeroSl
       </AnimatePresence>
 
       {/* 2. FOREGROUND CONTENT LAYER */}
-      <div className="relative z-10 w-full h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col justify-center">
+      <div className="relative z-10 w-full h-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 flex flex-col justify-center">
         <div className="max-w-2xl sm:max-w-3xl space-y-4 sm:space-y-5">
 
           {/* BADGE PILL */}
@@ -94,9 +94,9 @@ export default function HeroSlider({ slidesOverride }: { slidesOverride?: HeroSl
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.1 }}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-600/30 border border-blue-400/40 backdrop-blur-md text-blue-200 text-xs sm:text-sm font-semibold shadow-sm"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-white/10 border border-white/20 backdrop-blur-md text-slate-100 text-xs sm:text-sm font-medium"
             >
-              <SiteIcon name={activeSlide.badgeIcon} className="w-4 h-4 text-cyan-300 animate-pulse" />
+              <SiteIcon name={activeSlide.badgeIcon} className="w-4 h-4 text-sky-300" />
               <span>{activeSlide.badgeText}</span>
             </motion.div>
           )}
@@ -107,10 +107,10 @@ export default function HeroSlider({ slidesOverride }: { slidesOverride?: HeroSl
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.2 }}
-            className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.12] drop-shadow-md"
+            className="text-3xl sm:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-[1.1]"
           >
             {activeSlide.title}{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-300 to-blue-400">
+            <span className="text-sky-300">
               {activeSlide.highlightText}
             </span>
           </motion.h1>
@@ -121,7 +121,7 @@ export default function HeroSlider({ slidesOverride }: { slidesOverride?: HeroSl
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.3 }}
-            className="text-sm sm:text-base lg:text-lg text-slate-100 leading-relaxed max-w-2xl font-normal drop-shadow"
+            className="text-sm sm:text-base lg:text-lg text-slate-200 leading-relaxed max-w-2xl"
           >
             {activeSlide.description}
           </motion.p>
@@ -140,11 +140,11 @@ export default function HeroSlider({ slidesOverride }: { slidesOverride?: HeroSl
                 return (
                   <div
                     key={idx}
-                    className="flex items-center gap-2 bg-slate-900/60 hover:bg-slate-900/80 backdrop-blur-md border border-white/20 px-3.5 py-1.5 rounded-xl text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm"
+                    className="flex items-center gap-2 bg-slate-950/50 backdrop-blur-md border border-white/15 px-3 py-1.5 rounded-md text-slate-100 text-xs sm:text-sm font-medium"
                   >
-                    <StIcon className="w-4 h-4 text-cyan-400" />
+                    <StIcon className="w-4 h-4 text-sky-300" />
                     <span>
-                      {st.label}: <strong className="text-white">{st.value}</strong>
+                      {st.label}: <strong className="font-semibold text-white">{st.value}</strong>
                     </span>
                   </div>
                 );
@@ -163,7 +163,7 @@ export default function HeroSlider({ slidesOverride }: { slidesOverride?: HeroSl
             {activeSlide.primaryBtnText && (
               <Link
                 href={activeSlide.primaryBtnHref || "/products"}
-                className="inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-blue-600/40 hover:shadow-xl transition-all active:scale-[0.98]"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm sm:text-base transition-colors"
               >
                 <span>{activeSlide.primaryBtnText}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -173,7 +173,7 @@ export default function HeroSlider({ slidesOverride }: { slidesOverride?: HeroSl
             {activeSlide.secondaryBtnText && (
               <Link
                 href={activeSlide.secondaryBtnHref || "/about"}
-                className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white backdrop-blur-md border border-white/25 font-semibold text-sm sm:text-base transition-all active:scale-[0.98]"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-white/10 hover:bg-white/20 text-white backdrop-blur-md border border-white/25 font-semibold text-sm sm:text-base transition-colors"
               >
                 <span>{activeSlide.secondaryBtnText}</span>
               </Link>

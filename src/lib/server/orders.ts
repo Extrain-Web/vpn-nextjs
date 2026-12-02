@@ -1,6 +1,6 @@
 import "server-only";
 import { all, one, run, nowIso, tx } from "./db";
-import { badRequest, conflict, HttpError, notFound } from "./http";
+import { badRequest, conflict, HttpError, notFound, oneOf, str } from "./http";
 import { randomDigits } from "./password";
 import { changeBalance } from "./wallet";
 import type { UserRow } from "./auth";
@@ -21,7 +21,11 @@ interface OrderRow {
   status: OrderStatus;
   created_at: string;
   updated_at: string;
+  admin_note: string;
+  customer_name: string | null;
 }
+
+const ORDER_SELECT = "SELECT o.*, u.name AS customer_name FROM orders o LEFT JOIN users u ON u.id = o.user_id";
 
 function attachCredentials(rows: OrderRow[], includeReplaced: boolean): Order[] {
   if (!rows.length) return [];
@@ -55,23 +59,25 @@ function attachCredentials(rows: OrderRow[], includeReplaced: boolean): Order[] 
     updatedAt: r.updated_at,
     credentials: active.get(r.id) ?? [],
     ...(includeReplaced ? { replacedCredentials: replaced.get(r.id) ?? [] } : {}),
+    adminNote: r.admin_note ?? "",
+    customerName: r.customer_name ?? null,
   }));
 }
 
 export function getOrder(id: string, includeReplaced = true): Order {
-  const row = one<OrderRow>("SELECT * FROM orders WHERE id = ?", id);
+  const row = one<OrderRow>(`${ORDER_SELECT} WHERE o.id = ?`, id);
   if (!row) throw notFound("Order not found.");
   return attachCredentials([row], includeReplaced)[0];
 }
 
 export function listUserOrders(userId: number): Order[] {
-  const rows = all<OrderRow>("SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC", userId);
+  const rows = all<OrderRow>(`${ORDER_SELECT} WHERE o.user_id = ? ORDER BY o.created_at DESC`, userId);
   return attachCredentials(rows, false);
 }
 
 export function listAllOrders(limit?: number): Order[] {
   const rows = all<OrderRow>(
-    `SELECT * FROM orders ORDER BY created_at DESC ${limit ? "LIMIT ?" : ""}`,
+    `${ORDER_SELECT} ORDER BY o.created_at DESC ${limit ? "LIMIT ?" : ""}`,
     ...(limit ? [limit] : [])
   );
   return attachCredentials(rows, true);
@@ -219,4 +225,50 @@ export function refundOrder(orderId: string) {
     run("UPDATE orders SET status = 'Refunded', updated_at = ? WHERE id = ?", nowIso(), orderId);
     return getOrder(orderId, true);
   });
+}
+
+/**
+ * Admin edit: status (refunds go through refundOrder), customer contact, internal note
+ * and the text of the delivered credentials.
+ */
+export function updateOrder(orderId: string, input: Record<string, unknown>): Order {
+  return tx(() => {
+    const order = one<{ status: OrderStatus }>("SELECT status FROM orders WHERE id = ?", orderId);
+    if (!order) throw notFound("Order not found.");
+
+    if (input.status !== undefined && input.status !== order.status) {
+      if (order.status === "Refunded") throw conflict("This order was refunded, so its status can no longer change.");
+      const status = oneOf(input.status, "Status", ["Delivered", "Processing", "Replaced"] as const);
+      run("UPDATE orders SET status = ? WHERE id = ?", status, orderId);
+    }
+    if (input.customerContact !== undefined) {
+      run("UPDATE orders SET customer_contact = ? WHERE id = ?", str(input.customerContact, "Customer contact", { max: 120, optional: true }), orderId);
+    }
+    if (input.adminNote !== undefined) {
+      run("UPDATE orders SET admin_note = ? WHERE id = ?", str(input.adminNote, "Admin note", { max: 2000, optional: true }), orderId);
+    }
+    if (input.credentials !== undefined) {
+      if (!Array.isArray(input.credentials)) throw badRequest("Credentials must be a list.");
+      const delivered = all<{ id: number }>(
+        "SELECT id FROM stock_items WHERE order_id = ? AND status = 'sold' ORDER BY id",
+        orderId
+      );
+      if (input.credentials.length !== delivered.length) {
+        throw badRequest("The number of credentials changed. Reload the order and try again.");
+      }
+      delivered.forEach((item, i) => {
+        const content = str((input.credentials as unknown[])[i], `Credential #${i + 1}`, { max: 1000 });
+        run("UPDATE stock_items SET content = ? WHERE id = ?", content, item.id);
+      });
+    }
+    run("UPDATE orders SET updated_at = ? WHERE id = ?", nowIso(), orderId);
+    return getOrder(orderId, true);
+  });
+}
+
+/** Removes the order record. Money is not moved — refund first if the customer should be paid back. */
+export function deleteOrder(orderId: string) {
+  const exists = one("SELECT id FROM orders WHERE id = ?", orderId);
+  if (!exists) throw notFound("Order not found.");
+  run("DELETE FROM orders WHERE id = ?", orderId);
 }

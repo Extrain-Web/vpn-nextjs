@@ -12,7 +12,7 @@ export default function Footer() {
 
   return (
     <footer className="w-full bg-white border-t border-slate-200 pt-14 pb-10 text-slate-600">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 space-y-10">
 
         {/* 4-COLUMN FOOTER GRID */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">

@@ -12,6 +12,7 @@ interface ProductRow {
   brand: string;
   brand_logo_text: string;
   brand_color: string;
+  brand_logo_url?: string | null;
   price_ngn: number;
   price_usd: number;
   description: string;
@@ -37,6 +38,7 @@ function toProduct(r: ProductRow): Product {
     brand: r.brand,
     brandLogoText: r.brand_logo_text,
     brandColor: r.brand_color,
+    brandLogoUrl: r.brand_logo_url || undefined,
     stock: Number(r.stock ?? 0),
     priceNGN: r.price_ngn,
     priceUSD: r.price_usd,
@@ -118,11 +120,13 @@ function parseProduct(input: Record<string, unknown>) {
       ? input.brandColor
       : "bg-blue-600 text-white";
   const logoText = str(input.brandLogoText, "Logo text", { max: 5, optional: true }) || brand.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase() || "VPN";
+  const brandLogoUrl = str(input.brandLogoUrl, "Brand logo URL", { max: 500, optional: true }) || "";
   return {
     name: str(input.name, "Product name", { max: 200 }),
     brand,
     brandLogoText: logoText,
     brandColor,
+    brandLogoUrl,
     category: str(input.category, "Category", { max: 60 }),
     priceNGN: Math.round(num(input.priceNGN, "Price NGN", { min: 0, max: 100_000_000 })),
     priceUSD: Math.round(num(input.priceUSD, "Price USD", { min: 0, max: 1_000_000 }) * 100) / 100,
@@ -142,15 +146,16 @@ export function createProduct(input: Record<string, unknown>): Product {
     const max = one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM products WHERE category = ?", p.category);
     const now = nowIso();
     run(
-      `INSERT INTO products (id, name, category, brand, brand_logo_text, brand_color, price_ngn, price_usd,
+      `INSERT INTO products (id, name, category, brand, brand_logo_text, brand_color, brand_logo_url, price_ngn, price_usd,
         description, rules, is_popular, is_active, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       p.name,
       p.category,
       p.brand,
       p.brandLogoText,
       p.brandColor,
+      p.brandLogoUrl,
       p.priceNGN,
       p.priceUSD,
       p.description || p.name,
@@ -172,13 +177,14 @@ export function updateProduct(id: string, input: Record<string, unknown>): Produ
   return tx(() => {
     ensureCategory(p.category);
     run(
-      `UPDATE products SET name = ?, category = ?, brand = ?, brand_logo_text = ?, brand_color = ?, price_ngn = ?,
+      `UPDATE products SET name = ?, category = ?, brand = ?, brand_logo_text = ?, brand_color = ?, brand_logo_url = ?, price_ngn = ?,
         price_usd = ?, description = ?, rules = ?, is_popular = ?, is_active = ?, updated_at = ? WHERE id = ?`,
       p.name,
       p.category,
       p.brand,
       p.brandLogoText,
       p.brandColor,
+      p.brandLogoUrl,
       p.priceNGN,
       p.priceUSD,
       p.description || p.name,

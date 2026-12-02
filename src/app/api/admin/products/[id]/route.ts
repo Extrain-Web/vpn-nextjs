@@ -1,6 +1,12 @@
 import { route, readJson } from "@/lib/server/http";
 import { requireAdmin } from "@/lib/server/auth";
-import { deleteProduct, updateProduct } from "@/lib/server/catalog";
+import { deleteProduct, getProduct, listCategories, updateProduct } from "@/lib/server/catalog";
+
+export const GET = route<{ id: string }>(async (_req, { params }) => {
+  await requireAdmin();
+  const { id } = await params;
+  return { product: getProduct(id, { includeInactive: true }), categories: listCategories() };
+});
 
 export const PATCH = route<{ id: string }>(async (req, { params }) => {
   await requireAdmin();

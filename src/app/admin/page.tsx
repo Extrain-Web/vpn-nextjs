@@ -124,7 +124,7 @@ export default function AdminOverviewPage() {
               {data.pendingDeposits} wallet deposit{data.pendingDeposits === 1 ? "" : "s"} waiting for your approval
             </span>
           </div>
-          <span className="text-xs text-amber-700 font-semibold">Review ➔</span>
+          <span className="text-xs text-amber-700 font-semibold inline-flex items-center gap-1">Review <ArrowRight className="w-3.5 h-3.5 inline-block align-[-2px]" /></span>
         </Link>
       )}
 
@@ -164,7 +164,7 @@ export default function AdminOverviewPage() {
               <h3 className="text-sm sm:text-base font-bold text-slate-900">Recent Customer Purchases</h3>
             </div>
             <Link href="/admin/orders" className="text-xs sm:text-sm font-bold text-blue-600 hover:underline">
-              View All Orders ➔
+              View All Orders <ArrowRight className="w-3.5 h-3.5 inline-block align-[-2px]" />
             </Link>
           </div>
 
@@ -221,7 +221,7 @@ export default function AdminOverviewPage() {
               <h3 className="text-sm sm:text-base font-bold text-slate-900">Recent Contact Inquiries</h3>
             </div>
             <Link href="/admin/queries" className="text-xs sm:text-sm font-bold text-blue-600 hover:underline">
-              View All ({data?.inquiriesTotal ?? 0}) ➔
+              View All ({data?.inquiriesTotal ?? 0}) <ArrowRight className="w-3.5 h-3.5 inline-block align-[-2px]" />
             </Link>
           </div>
 
@@ -266,7 +266,7 @@ export default function AdminOverviewPage() {
               <h3 className="text-sm sm:text-base font-bold text-slate-900">Low Stock Alerts</h3>
             </div>
             <Link href="/admin/products" className="text-xs sm:text-sm font-bold text-blue-600 hover:underline">
-              Upload Logs ➔
+              Upload Logs <ArrowRight className="w-3.5 h-3.5 inline-block align-[-2px]" />
             </Link>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">

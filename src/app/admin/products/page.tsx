@@ -1,67 +1,46 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
-  ShoppingBag,
   Plus,
   Search,
-  Filter,
   Edit2,
   Trash2,
   Upload,
-  CheckCircle2,
-  AlertTriangle,
-  AlertCircle,
   X,
-  Save,
-  Layers,
-  Sparkles,
   Key,
   FolderTree,
   ArrowUp,
   ArrowDown,
-  EyeOff,
   Check,
+  Star,
+  EyeOff,
+  PackageSearch,
 } from "lucide-react";
 import { useApi } from "@/hooks/use-api";
 import { api, errorMessage } from "@/lib/api-client";
-import { useCurrency } from "@/context/currency-context";
-import { BRAND_COLOR_OPTIONS } from "@/lib/defaults";
-import { timeAgo } from "@/lib/format";
+import Pagination, { usePaged } from "@/components/pagination";
+import { Notice, PageHeader, btnPrimary, btnSecondary, iconBtn, inputCls, textareaCls } from "@/components/ui";
 import type { Category, Product, StockItem } from "@/lib/types";
 
-interface ProductForm {
-  name: string;
-  brand: string;
-  brandLogoText: string;
-  brandColor: string;
-  category: string;
-  priceNGN: number;
-  priceUSD: number;
-  description: string;
-  isPopular: boolean;
-  isActive: boolean;
-  rules: string;
-  initialStock: string;
+const PER_PAGE = 20;
+
+function StockBadge({ stock }: { stock: number }) {
+  const cls =
+    stock <= 0
+      ? "bg-rose-50 text-rose-700 ring-rose-600/20"
+      : stock <= 2
+      ? "bg-amber-50 text-amber-700 ring-amber-600/20"
+      : "bg-emerald-50 text-emerald-700 ring-emerald-600/20";
+  return (
+    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-inset ${cls}`}>
+      {stock <= 0 ? "Out of stock" : `${stock} in stock`}
+    </span>
+  );
 }
 
-const EMPTY_FORM: ProductForm = {
-  name: "",
-  brand: "NordVPN",
-  brandLogoText: "",
-  brandColor: "bg-blue-600 text-white",
-  category: "One Month Paid VPN",
-  priceNGN: 1500,
-  priceUSD: 1.0,
-  description: "",
-  isPopular: false,
-  isActive: true,
-  rules: "Do not change password or email. 1 device only.",
-  initialStock: "",
-};
-
 export default function AdminProductsPage() {
-  const { usdRate } = useCurrency();
   const { data, setData, loading, error, reload } = useApi<{ products: Product[]; categories: Category[] }>(
     "/api/admin/products"
   );
@@ -70,144 +49,83 @@ export default function AdminProductsPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
+  const [stockFilter, setStockFilter] = useState<"ALL" | "LOW" | "OUT" | "HIDDEN">("ALL");
   const [toast, setToast] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
-  // Modal States
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [inventoryProduct, setInventoryProduct] = useState<Product | null>(null);
   const [isCategoriesOpen, setIsCategoriesOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
-
-  // Form State for Add / Edit
-  const [productForm, setProductForm] = useState<ProductForm>(EMPTY_FORM);
-
-  // Bulk Upload State
   const [bulkTargetProductId, setBulkTargetProductId] = useState<string>("");
   const [bulkCredentialsText, setBulkCredentialsText] = useState("");
-
-  const categories = ["ALL", ...categoryRows.map((c) => c.name)];
 
   const showToast = (text: string, kind: "ok" | "error" = "ok") => {
     setToast({ kind, text });
     setTimeout(() => setToast(null), 3500);
   };
 
-  const replaceProduct = (p: Product) => {
-    if (!data) return;
-    const exists = products.some((x) => x.id === p.id);
-    setData({
-      ...data,
-      products: exists ? products.map((x) => (x.id === p.id ? p : x)) : [p, ...products],
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return products.filter((p) => {
+      const matchesSearch =
+        p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.id.toLowerCase().includes(q);
+      const matchesCategory = selectedCategory === "ALL" || p.category === selectedCategory;
+      const matchesStock =
+        stockFilter === "ALL" ||
+        (stockFilter === "LOW" && p.stock > 0 && p.stock <= 2) ||
+        (stockFilter === "OUT" && p.stock <= 0) ||
+        (stockFilter === "HIDDEN" && p.isActive === false);
+      return matchesSearch && matchesCategory && matchesStock;
     });
+  }, [products, searchQuery, selectedCategory, stockFilter]);
+
+  const { page, setPage, totalPages, pageItems } = usePaged(
+    filteredProducts,
+    PER_PAGE,
+    `${searchQuery}|${selectedCategory}|${stockFilter}`
+  );
+
+  const counts = {
+    total: products.length,
+    low: products.filter((p) => p.stock > 0 && p.stock <= 2).length,
+    out: products.filter((p) => p.stock <= 0).length,
+    hidden: products.filter((p) => p.isActive === false).length,
   };
 
-  // Filtered Products
-  const filteredProducts = products.filter((p) => {
-    const matchesSearch =
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.brand.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory === "ALL" || p.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
-
-  // Handle Delete
   const handleDeleteProduct = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to delete "${name}" from your catalog?\n\nUnsold stock for this product will be removed. Past orders keep their delivered credentials.`)) return;
+    if (!confirm(`Delete "${name}" from your catalog?\n\nUnsold stock is removed. Past orders keep their delivered credentials.`)) return;
     try {
-      await api(`/api/admin/products/${id}`, { method: "DELETE" });
+      await api(`/api/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (data) setData({ ...data, products: products.filter((p) => p.id !== id) });
-      showToast(`Deleted "${name}" successfully.`);
+      showToast(`Deleted "${name}".`);
       reload();
     } catch (err) {
       showToast(errorMessage(err), "error");
     }
   };
 
-  // Handle Save (Add or Edit)
-  const handleSaveProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setModalError(null);
-    setSaving(true);
-    const payload = {
-      ...productForm,
-      priceNGN: Number(productForm.priceNGN),
-      priceUSD: Number(productForm.priceUSD),
-    };
-    try {
-      if (editingProduct) {
-        const res = await api<{ product: Product }>(`/api/admin/products/${editingProduct.id}`, {
-          method: "PATCH",
-          body: payload,
-        });
-        replaceProduct(res.product);
-        showToast(`Product "${res.product.name}" updated successfully!`);
-      } else {
-        const res = await api<{ product: Product }>("/api/admin/products", { body: payload });
-        replaceProduct(res.product);
-        showToast(`New product "${res.product.name}" created!`);
-      }
-      setIsAddModalOpen(false);
-      setEditingProduct(null);
-      reload(); // refresh category counts
-    } catch (err) {
-      setModalError(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Open Edit Modal
-  const openEditModal = (p: Product) => {
-    setModalError(null);
-    setEditingProduct(p);
-    setProductForm({
-      name: p.name,
-      brand: p.brand,
-      brandLogoText: p.brandLogoText,
-      brandColor: p.brandColor,
-      category: p.category,
-      priceNGN: p.priceNGN,
-      priceUSD: p.priceUSD,
-      description: p.description,
-      isPopular: !!p.isPopular,
-      isActive: p.isActive !== false,
-      rules: Array.isArray(p.rules) ? p.rules.join("\n") : String(p.rules || ""),
-      initialStock: "",
-    });
-    setIsAddModalOpen(true);
-  };
-
-  const openAddModal = () => {
-    setModalError(null);
-    setEditingProduct(null);
-    setProductForm({ ...EMPTY_FORM, category: categoryRows[0]?.name ?? EMPTY_FORM.category });
-    setIsAddModalOpen(true);
-  };
-
-  // Handle Bulk Upload of Logs / Accounts
   const handleBulkUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     setModalError(null);
     const lines = bulkCredentialsText
       .split("\n")
       .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-
-    if (lines.length === 0) {
+      .filter(Boolean);
+    if (!lines.length) {
       setModalError("Please paste at least one credential line.");
       return;
     }
     setSaving(true);
     try {
-      const res = await api<{ added: number; items: StockItem[] }>(`/api/admin/products/${bulkTargetProductId}/stock`, {
-        body: { lines },
-      });
+      const res = await api<{ added: number; items: StockItem[] }>(
+        `/api/admin/products/${encodeURIComponent(bulkTargetProductId)}/stock`,
+        { body: { lines } }
+      );
       const target = products.find((p) => p.id === bulkTargetProductId);
-      if (target) replaceProduct({ ...target, stock: res.items.length });
-      showToast(`Added ${res.added} accounts to "${target?.name}". Stock updated!`);
+      if (data && target) {
+        setData({ ...data, products: products.map((p) => (p.id === target.id ? { ...p, stock: res.items.length } : p)) });
+      }
+      showToast(`Added ${res.added} item(s) to "${target?.name}".`);
       setBulkCredentialsText("");
       setIsBulkUploadOpen(false);
     } catch (err) {
@@ -217,240 +135,196 @@ export default function AdminProductsPage() {
     }
   };
 
+  const tabs: { key: typeof stockFilter; label: string; count: number }[] = [
+    { key: "ALL", label: "All", count: counts.total },
+    { key: "LOW", label: "Low stock", count: counts.low },
+    { key: "OUT", label: "Out of stock", count: counts.out },
+    { key: "HIDDEN", label: "Hidden", count: counts.hidden },
+  ];
+
   return (
-    <div className="space-y-6 w-full pb-10">
+    <div className="w-full space-y-6 pb-10">
+      <PageHeader
+        title="Products & Stock"
+        description="Manage your catalog, prices, visibility and the credentials delivered to buyers."
+        actions={
+          <>
+            <button type="button" onClick={() => setIsCategoriesOpen(true)} className={btnSecondary}>
+              <FolderTree className="h-4 w-4" />
+              Categories
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setModalError(null);
+                setBulkTargetProductId(products[0]?.id || "");
+                setIsBulkUploadOpen(true);
+              }}
+              disabled={products.length === 0}
+              className={btnSecondary}
+            >
+              <Upload className="h-4 w-4" />
+              Bulk upload
+            </button>
+            <Link href="/admin/products/new" className={btnPrimary}>
+              <Plus className="h-4 w-4" />
+              Add product
+            </Link>
+          </>
+        }
+      />
 
-      {/* 1. HEADER & ACTIONS */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-blue-600 uppercase tracking-wider">
-            <ShoppingBag className="w-4 h-4" />
-            <span>Inventory & Catalog CMS</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-0.5">
-            Products & Stock Management
-          </h1>
-          <p className="text-sm text-slate-500">
-            Add new VPN plans, edit pricing, manage categories, and paste fresh account logs for instant auto-delivery.
-          </p>
-        </div>
+      {toast && <Notice kind={toast.kind}>{toast.text}</Notice>}
+      {error && <Notice kind="error">{error}</Notice>}
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => setIsCategoriesOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold text-xs sm:text-sm shadow-xs transition-all"
-          >
-            <FolderTree className="w-4 h-4 text-blue-600" />
-            <span>Categories</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setModalError(null);
-              setBulkTargetProductId(products[0]?.id || "");
-              setIsBulkUploadOpen(true);
-            }}
-            disabled={products.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all disabled:opacity-50"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Bulk Upload Logs</span>
-          </button>
-
-          <button
-            onClick={openAddModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add New Product</span>
-          </button>
-        </div>
-      </div>
-
-      {/* TOAST FEEDBACK */}
-      {toast && (
-        <div
-          className={`p-4 rounded-2xl border flex items-center justify-between text-xs sm:text-sm font-bold animate-in fade-in duration-150 ${
-            toast.kind === "ok"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-rose-50 border-rose-200 text-rose-800"
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            {toast.kind === "ok" ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
-            )}
-            <span>{toast.text}</span>
-          </div>
-          <span className="text-xs font-semibold">{toast.kind === "ok" ? "Active" : "Error"}</span>
-        </div>
-      )}
-
-      {error && <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>}
-
-      {/* 2. SEARCH & CATEGORY FILTER BAR */}
-      <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-
-        {/* Search */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by VPN title or brand..."
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all"
-          />
-        </div>
-
-        {/* Category Filter */}
-        <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:outline-none transition-all"
-          >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === "ALL" ? "All Categories (Full Inventory)" : cat}
-              </option>
+      <div className="rounded-lg border border-slate-200 bg-white shadow-xs">
+        {/* TOOLBAR */}
+        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex gap-1 overflow-x-auto rounded-md bg-slate-100 p-1">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setStockFilter(t.key)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                  stockFilter === t.key ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {t.label}
+                <span className="text-xs tabular-nums text-slate-400">{t.count}</span>
+              </button>
             ))}
-          </select>
-        </div>
-      </div>
-
-      {/* 3. PRODUCTS DATA TABLE */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-5 sm:p-6 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
-            <Layers className="w-4 h-4 text-blue-600" />
-            <span>Catalog Items ({filteredProducts.length})</span>
           </div>
-          <span className="text-xs text-slate-400">Live Database</span>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search name, brand or ID..."
+                className={`${inputCls} pl-9`}
+              />
+            </div>
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className={`${inputCls} cursor-pointer sm:w-56`}
+            >
+              <option value="ALL">All categories</option>
+              {categoryRows.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
+        {/* TABLE */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm min-w-[680px]">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
+          <table className="w-full min-w-[880px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-medium text-slate-500">
               <tr>
-                <th className="py-3.5 px-4 sm:px-6">Product Details</th>
-                <th className="py-3.5 px-4">Category</th>
-                <th className="py-3.5 px-4">Price (NGN / USD)</th>
-                <th className="py-3.5 px-4 text-center">Stock Level</th>
-                <th className="py-3.5 px-4 text-center">Popular Badge</th>
-                <th className="py-3.5 px-4 sm:px-6 text-right">Actions</th>
+                <th className="px-4 py-3 font-medium">Product</th>
+                <th className="px-4 py-3 font-medium">Category</th>
+                <th className="px-4 py-3 text-right font-medium">Price</th>
+                <th className="px-4 py-3 font-medium">Stock</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="w-32 px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
+            <tbody className="divide-y divide-slate-100">
               {loading && !data && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-xs text-slate-400">Loading catalog...</td>
+                  <td colSpan={6} className="px-4 py-12 text-center text-slate-400">
+                    Loading catalog...
+                  </td>
                 </tr>
               )}
-              {data && filteredProducts.length === 0 && (
+              {data && pageItems.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-xs text-slate-500">No products match your filters.</td>
+                  <td colSpan={6} className="px-4 py-12 text-center">
+                    <PackageSearch className="mx-auto h-7 w-7 text-slate-300" />
+                    <p className="mt-2 text-slate-500">No products match these filters.</p>
+                  </td>
                 </tr>
               )}
-              {filteredProducts.map((p) => {
-                const isOutOfStock = p.stock <= 0;
-                const isLowStock = p.stock > 0 && p.stock <= 2;
-
+              {pageItems.map((p) => {
+                const editHref = `/admin/products/${encodeURIComponent(p.id)}`;
                 return (
-                  <tr key={p.id} className={`hover:bg-slate-50/60 transition-colors ${p.isActive === false ? "opacity-60" : ""}`}>
-                    {/* TITLE & BRAND */}
-                    <td className="py-4 px-4 sm:px-6">
-                      <div className="font-bold text-slate-900 max-w-xs sm:max-w-md">
-                        {p.name}
-                      </div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${p.brandColor}`}>
-                          {p.brand}
+                  <tr key={p.id} className="group hover:bg-slate-50/70">
+                    <td className="w-full max-w-0 px-4 py-3">
+                      <Link href={editHref} className="flex items-center gap-3">
+                        {p.brandLogoUrl ? (
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white p-0.5">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={p.brandLogoUrl}
+                              alt={p.brand || "Brand logo"}
+                              className="h-full w-full object-contain"
+                            />
+                          </span>
+                        ) : (
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[10px] font-bold ${p.brandColor}`}
+                          >
+                            {p.brandLogoText}
+                          </span>
+                        )}
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-slate-900 group-hover:text-blue-600" title={p.name}>
+                            {p.name}
+                          </span>
+                          <span className="block truncate text-xs text-slate-500">
+                            {p.brand} · <span className="font-mono">{p.id}</span>
+                          </span>
                         </span>
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          ID: {p.id.slice(0, 14)}
-                        </span>
-                        {p.isActive === false && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">
-                            <EyeOff className="w-3 h-3" />
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">{p.category}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                      <div className="font-semibold text-slate-900">₦{p.priceNGN.toLocaleString()}</div>
+                      <div className="text-xs text-slate-500">${p.priceUSD.toFixed(2)}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <StockBadge stock={p.stock} />
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        {p.isActive === false ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                            <EyeOff className="h-3.5 w-3.5" />
                             Hidden
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">
+                            Visible
+                          </span>
+                        )}
+                        {p.isPopular && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                            <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                            Popular
                           </span>
                         )}
                       </div>
                     </td>
-
-                    {/* CATEGORY */}
-                    <td className="py-4 px-4 text-slate-600 text-xs font-semibold whitespace-nowrap">
-                      {p.category}
-                    </td>
-
-                    {/* PRICE */}
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <div className="font-black text-slate-900 text-sm">
-                        ₦{p.priceNGN.toLocaleString()}
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-400">
-                        ${p.priceUSD.toFixed(2)} USD
-                      </div>
-                    </td>
-
-                    {/* STOCK STATUS */}
-                    <td className="py-4 px-4 text-center whitespace-nowrap">
-                      {isOutOfStock ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">
-                          Out of Stock
-                        </span>
-                      ) : isLowStock ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
-                          <AlertTriangle className="w-3 h-3 text-amber-600" />
-                          {p.stock} left
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                          {p.stock} in stock
-                        </span>
-                      )}
-                    </td>
-
-                    {/* POPULAR BADGE */}
-                    <td className="py-4 px-4 text-center">
-                      {p.isPopular ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-700 border border-amber-400/30 text-[10px] font-bold">
-                          <Sparkles className="w-3 h-3 text-amber-600" />
-                          FEATURED
-                        </span>
-                      ) : (
-                        <span className="text-slate-300 text-xs">—</span>
-                      )}
-                    </td>
-
-                    {/* ACTIONS */}
-                    <td className="py-4 px-4 sm:px-6 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-2">
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <Link href={`${editHref}#inventory`} className={iconBtn} title="Stock & credentials">
+                          <Key className="h-4 w-4" />
+                        </Link>
+                        <Link href={editHref} className={iconBtn} title="Edit product">
+                          <Edit2 className="h-4 w-4" />
+                        </Link>
                         <button
-                          onClick={() => setInventoryProduct(p)}
-                          className="p-2 rounded-xl bg-slate-100 hover:bg-purple-50 text-slate-600 hover:text-purple-600 transition-colors"
-                          title="View Stock / Credentials"
-                        >
-                          <Key className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => openEditModal(p)}
-                          className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 transition-colors"
-                          title="Edit Product"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
+                          type="button"
                           onClick={() => handleDeleteProduct(p.id, p.name)}
-                          className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-colors"
-                          title="Delete Product"
+                          className={`${iconBtn} hover:bg-rose-50 hover:text-rose-600`}
+                          title="Delete product"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </td>
@@ -460,395 +334,80 @@ export default function AdminProductsPage() {
             </tbody>
           </table>
         </div>
+
+        {/* FOOTER */}
+        {data && filteredProducts.length > 0 && (
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-500 sm:flex-row">
+            <span>
+              {(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, filteredProducts.length)} of {filteredProducts.length}
+            </span>
+            <div className="[&>nav]:mt-0">
+              <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* 4. ADD / EDIT PRODUCT MODAL */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden max-h-[90vh] flex flex-col">
-
-            {/* Modal Header */}
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-black text-slate-900">
-                  {editingProduct ? "Edit Product Details" : "Add New VPN Product"}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {editingProduct
-                    ? "Update pricing, description, rules, or visibility."
-                    : "Add a new account type or proxy service to the live store."}
-                </p>
-              </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleSaveProduct} className="p-6 space-y-4 overflow-y-auto">
-              {modalError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{modalError}</span>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Product Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={productForm.name}
-                  onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
-                  placeholder="e.g. NordVPN | 1 MONTH Premium Account"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Brand / Service *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={productForm.brand}
-                    onChange={(e) => setProductForm({ ...productForm, brand: e.target.value })}
-                    placeholder="e.g. NordVPN"
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Category *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    list="admin-category-options"
-                    value={productForm.category}
-                    onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
-                    placeholder="e.g. One Month Paid VPN"
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-500"
-                  />
-                  <datalist id="admin-category-options">
-                    {categoryRows.map((c) => (
-                      <option key={c.id} value={c.name} />
-                    ))}
-                  </datalist>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">Logo Badge Text</label>
-                  <input
-                    type="text"
-                    maxLength={5}
-                    value={productForm.brandLogoText}
-                    onChange={(e) => setProductForm({ ...productForm, brandLogoText: e.target.value.toUpperCase() })}
-                    placeholder="Auto (e.g. NOR)"
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">Brand Color</label>
-                  <div className="flex items-center gap-2">
-                    <span className={`w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-[10px] font-bold ${productForm.brandColor}`}>
-                      {(productForm.brandLogoText || productForm.brand.slice(0, 3)).toUpperCase()}
-                    </span>
-                    <select
-                      value={productForm.brandColor}
-                      onChange={(e) => setProductForm({ ...productForm, brandColor: e.target.value })}
-                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold focus:outline-none focus:border-blue-500"
-                    >
-                      {BRAND_COLOR_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Price NGN (₦) *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    value={productForm.priceNGN}
-                    onChange={(e) => setProductForm({ ...productForm, priceNGN: Number(e.target.value) })}
-                    placeholder="1500"
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-mono font-bold focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="flex items-center justify-between text-xs font-bold text-slate-700">
-                    <span>Price USD ($) *</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setProductForm({
-                          ...productForm,
-                          priceUSD: Math.round((Number(productForm.priceNGN) / usdRate) * 100) / 100,
-                        })
-                      }
-                      className="text-[10px] font-bold text-blue-600 hover:underline"
-                      title={`Convert at 1 USD = ₦${usdRate}`}
-                    >
-                      Auto-convert
-                    </button>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    min={0}
-                    value={productForm.priceUSD}
-                    onChange={(e) => setProductForm({ ...productForm, priceUSD: Number(e.target.value) })}
-                    placeholder="1.00"
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-mono font-bold focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Home Page Featured
-                  </label>
-                  <label className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={productForm.isPopular}
-                      onChange={(e) => setProductForm({ ...productForm, isPopular: e.target.checked })}
-                      className="w-4 h-4 text-blue-600 rounded"
-                    />
-                    <span className="text-xs font-bold text-slate-700">Featured Badge</span>
-                  </label>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Store Visibility
-                  </label>
-                  <label className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={productForm.isActive}
-                      onChange={(e) => setProductForm({ ...productForm, isActive: e.target.checked })}
-                      className="w-4 h-4 text-blue-600 rounded"
-                    />
-                    <span className="text-xs font-bold text-slate-700">Show in Store</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Product Description
-                </label>
-                <textarea
-                  rows={2}
-                  value={productForm.description}
-                  onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
-                  placeholder="Short description shown on the product card and checkout modal."
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-blue-500 leading-relaxed"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Usage Rules & Warranty Instructions (one per line)
-                </label>
-                <textarea
-                  rows={3}
-                  value={productForm.rules}
-                  onChange={(e) => setProductForm({ ...productForm, rules: e.target.value })}
-                  placeholder="e.g. Do not change email or password. 1 device only."
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-blue-500 leading-relaxed"
-                />
-              </div>
-
-              {editingProduct ? (
-                <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900 flex items-center justify-between gap-3">
-                  <span>
-                    <strong>Current Stock: {editingProduct.stock}</strong> — stock equals the number of unsold credentials in inventory.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAddModalOpen(false);
-                      setInventoryProduct(editingProduct);
-                    }}
-                    className="font-bold text-purple-700 hover:underline shrink-0"
-                  >
-                    Manage ➔
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700">Initial Stock Credentials (optional)</label>
-                    <span className="text-[11px] font-mono text-purple-600 font-bold">
-                      {productForm.initialStock.split("\n").filter((l) => l.trim()).length} lines = stock
-                    </span>
-                  </div>
-                  <textarea
-                    rows={3}
-                    value={productForm.initialStock}
-                    onChange={(e) => setProductForm({ ...productForm, initialStock: e.target.value })}
-                    placeholder={`user1@gmail.com:Pass9981\nuser2@gmail.com:Secret45`}
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-purple-500 leading-relaxed"
-                  />
-                </div>
-              )}
-
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 disabled:opacity-60"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>{saving ? "Saving..." : editingProduct ? "Save Changes" : "Create Product"}</span>
-                </button>
-              </div>
-            </form>
-
-          </div>
-        </div>
-      )}
-
-      {/* 5. BULK UPLOAD LOGS MODAL */}
+      {/* BULK UPLOAD MODAL */}
       {isBulkUploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
-
-            {/* Modal Header */}
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <form onSubmit={handleBulkUpload} className="w-full max-w-lg overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
               <div>
-                <h3 className="text-lg font-black text-slate-900">
-                  Bulk Upload Account Credentials
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Paste multiple account logs. Stock quantity will automatically increment.
-                </p>
+                <h3 className="text-base font-semibold text-slate-900">Bulk upload credentials</h3>
+                <p className="text-sm text-slate-500">Each line becomes one item in stock.</p>
               </div>
-              <button
-                onClick={() => setIsBulkUploadOpen(false)}
-                className="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-5 h-5" />
+              <button type="button" onClick={() => setIsBulkUploadOpen(false)} className={iconBtn} aria-label="Close">
+                <X className="h-4 w-4" />
               </button>
             </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleBulkUpload} className="p-6 space-y-4 overflow-y-auto">
-              {modalError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{modalError}</span>
-                </div>
-              )}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Select Target Product *
-                </label>
+            <div className="space-y-4 p-5">
+              {modalError && <Notice kind="error">{modalError}</Notice>}
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-slate-700">Product</span>
                 <select
                   value={bulkTargetProductId}
                   onChange={(e) => setBulkTargetProductId(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-500"
+                  className={`${inputCls} cursor-pointer`}
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} (Current Stock: {p.stock})
+                      {p.name} ({p.stock} in stock)
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-700">
-                    Paste Credentials (One per line) *
-                  </label>
-                  <span className="text-[11px] font-mono text-purple-600 font-bold">
-                    {bulkCredentialsText
-                      .split("\n")
-                      .filter((l) => l.trim().length > 0).length}{" "}
-                    lines detected
+              </label>
+              <label className="block">
+                <span className="mb-1.5 flex items-center justify-between text-sm font-medium text-slate-700">
+                  Credentials (one per line)
+                  <span className="text-xs tabular-nums text-slate-500">
+                    {bulkCredentialsText.split("\n").filter((l) => l.trim()).length} lines
                   </span>
-                </div>
+                </span>
                 <textarea
                   rows={8}
                   required
                   value={bulkCredentialsText}
                   onChange={(e) => setBulkCredentialsText(e.target.value)}
-                  placeholder={`user1@gmail.com:Pass9981\nuser2@gmail.com:Secret45\nuser3@gmail.com:Alpha2026`}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-purple-500 leading-relaxed"
+                  placeholder={"user1@gmail.com:Pass9981\nuser2@gmail.com:Secret45"}
+                  className={`${textareaCls} font-mono text-[13px]`}
                 />
-                <p className="text-[11px] text-slate-400">
-                  Format: <code>email:password</code> or <code>activation_key</code>. Each line will count as +1 item in stock and is delivered automatically to one buyer.
-                </p>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsBulkUploadOpen(false)}
-                  className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md shadow-purple-500/20 disabled:opacity-60"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>{saving ? "Uploading..." : "Append to Inventory"}</span>
-                </button>
-              </div>
-            </form>
-
-          </div>
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
+              <button type="button" onClick={() => setIsBulkUploadOpen(false)} className={btnSecondary}>
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className={btnPrimary}>
+                <Upload className="h-4 w-4" />
+                {saving ? "Uploading..." : "Add to stock"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
-      {/* 6. INVENTORY MODAL */}
-      {inventoryProduct && (
-        <InventoryModal
-          product={inventoryProduct}
-          onClose={() => setInventoryProduct(null)}
-          onStockChange={(stock) => {
-            const p = products.find((x) => x.id === inventoryProduct.id);
-            if (p) replaceProduct({ ...p, stock });
-          }}
-        />
-      )}
-
-      {/* 7. CATEGORIES MODAL */}
+      {/* CATEGORIES MODAL */}
       {isCategoriesOpen && (
         <CategoriesModal
           categories={categoryRows}
@@ -859,123 +418,6 @@ export default function AdminProductsPage() {
           }}
         />
       )}
-
-    </div>
-  );
-}
-
-function InventoryModal({
-  product,
-  onClose,
-  onStockChange,
-}: {
-  product: Product;
-  onClose: () => void;
-  onStockChange: (stock: number) => void;
-}) {
-  const { data, setData, loading, error } = useApi<{ items: StockItem[] }>(`/api/admin/products/${product.id}/stock`);
-  const items = data?.items ?? [];
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-
-  const toggle = (id: number) => {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelected(next);
-  };
-
-  const removeSelected = async () => {
-    if (!selected.size) return;
-    if (!confirm(`Remove ${selected.size} unsold credential(s) from stock?`)) return;
-    setBusy(true);
-    setMsg(null);
-    try {
-      const res = await api<{ items: StockItem[] }>(`/api/admin/products/${product.id}/stock`, {
-        method: "DELETE",
-        body: { ids: [...selected] },
-      });
-      setData({ items: res.items });
-      setSelected(new Set());
-      onStockChange(res.items.length);
-    } catch (err) {
-      setMsg(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between gap-4">
-          <div className="overflow-hidden">
-            <h3 className="text-lg font-black text-slate-900">Stock Inventory (Unsold Credentials)</h3>
-            <p className="text-xs text-slate-500 truncate">{product.name}</p>
-          </div>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 shrink-0">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-3 overflow-y-auto">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-slate-700">
-              {items.length} item{items.length === 1 ? "" : "s"} available for instant delivery
-            </span>
-            {items.length > 0 && (
-              <button
-                onClick={() => setSelected(selected.size === items.length ? new Set() : new Set(items.map((i) => i.id)))}
-                className="font-bold text-blue-600 hover:underline"
-              >
-                {selected.size === items.length ? "Clear selection" : "Select all"}
-              </button>
-            )}
-          </div>
-
-          {(error || msg) && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{error || msg}</div>
-          )}
-
-          {loading && !data && <div className="py-8 text-center text-xs text-slate-400">Loading inventory...</div>}
-
-          {data && items.length === 0 && (
-            <div className="py-8 text-center text-xs text-slate-500">
-              No unsold credentials. Use <strong>Bulk Upload Logs</strong> to add stock for this product.
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            {items.map((it) => (
-              <label
-                key={it.id}
-                className={`flex items-center gap-3 p-2.5 rounded-xl border font-mono text-xs cursor-pointer transition-colors ${
-                  selected.has(it.id) ? "bg-rose-50 border-rose-200" : "bg-slate-50 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                <input type="checkbox" checked={selected.has(it.id)} onChange={() => toggle(it.id)} className="w-4 h-4 accent-rose-600" />
-                <span className="flex-1 truncate text-slate-800 select-all">{it.content}</span>
-                <span className="text-[10px] text-slate-400 font-sans shrink-0">{timeAgo(it.createdAt)}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-
-        <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-          <button
-            onClick={removeSelected}
-            disabled={!selected.size || busy}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs disabled:opacity-40"
-          >
-            <Trash2 className="w-4 h-4" />
-            <span>Remove Selected ({selected.size})</span>
-          </button>
-          <button onClick={onClose} className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs">
-            Close
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

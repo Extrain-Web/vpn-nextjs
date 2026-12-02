@@ -4,301 +4,275 @@ import React from "react";
 import Link from "next/link";
 import Footer from "@/components/footer";
 import {
-  ShieldCheck,
-  Lock,
-  Globe2,
-  CheckCircle2,
   ChevronRight,
   ArrowRight,
-  Wifi,
   Check,
-  X,
+  CircleCheck,
+  CircleX,
+  Globe2,
+  Activity,
+  Lock,
+  Signal,
+  MapPin,
 } from "lucide-react";
 import { useSite } from "@/context/site-context";
-import { siteIcon } from "@/components/site-icons";
+import { SiteIcon } from "@/components/site-icons";
+import { flagToCode } from "@/lib/emoji";
 
-const STAT_COLORS = [
-  "text-blue-600 bg-blue-50",
-  "text-emerald-600 bg-emerald-50",
-  "text-purple-600 bg-purple-50",
-  "text-amber-600 bg-amber-50",
-];
+function CountryCode({ value, className = "" }: { value: string; className?: string }) {
+  const code = flagToCode(value);
+  return (
+    <span
+      className={`inline-flex h-7 min-w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-1.5 text-xs font-semibold tracking-wide text-slate-700 ${className}`}
+    >
+      {code || <MapPin className="h-3.5 w-3.5" />}
+    </span>
+  );
+}
+
+function loadPercent(load: string): number {
+  const n = parseFloat(load);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
+}
 
 export default function AboutPage() {
   const { content, settings } = useSite();
-  const globalLocations = content.aboutLocations;
+  const warranty = `${settings.warrantyDurationHours}-hour`;
+
+  const highlights = ["Instant 24/7 delivery", "Zero activity logs", `${settings.warrantyDurationHours}-hour replacement warranty`];
 
   return (
     <div className="w-full min-h-screen bg-slate-50 flex flex-col justify-between">
       <div>
-        
-        {/* 1. VISUAL 2-COLUMN HERO (TEXT ON LEFT + LIVE NETWORK CARD ON RIGHT) */}
-        <section className="w-full bg-white border-b border-slate-200 py-12 sm:py-16">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            
-            {/* Breadcrumb */}
-            <nav className="flex items-center gap-1.5 text-xs text-slate-500 font-medium mb-6">
-              <Link href="/" className="hover:text-blue-600 transition-colors">
+        {/* 1. HERO */}
+        <section className="w-full bg-white border-b border-slate-200">
+          <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 py-10 sm:py-16">
+            <nav className="flex items-center gap-1.5 text-sm text-slate-500">
+              <Link href="/" className="hover:text-slate-900 transition-colors">
                 Home
               </Link>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-slate-900 font-semibold">About Us</span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+              <span className="font-medium text-slate-900">About</span>
             </nav>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-              
-              {/* LEFT: PUNCHY TEXT & KEY PILLS */}
-              <div className="lg:col-span-7 space-y-5">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold uppercase tracking-wider">
-                  <ShieldCheck className="w-4 h-4 text-blue-600" />
-                  <span>Verified Digital Network</span>
-                </div>
-
-                <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight leading-[1.15]">
-                  Fast, Private & <br />
-                  <span className="text-blue-600">Unrestricted Access</span> for All
+            <div className="mt-8 grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-16">
+              {/* Copy */}
+              <div className="lg:col-span-7">
+                <p className="text-sm font-semibold text-blue-600">About {settings.siteName}</p>
+                <h1 className="mt-2 text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.1]">
+                  Fast, private and <span className="text-blue-600">unrestricted access</span> for everyone
                 </h1>
+                <p className="mt-5 max-w-2xl text-base sm:text-lg leading-relaxed text-slate-600">{content.aboutIntro}</p>
 
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
-                  {content.aboutIntro}
-                </p>
+                <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
+                  {highlights.map((h) => (
+                    <li key={h} className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                        <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                      </span>
+                      {h}
+                    </li>
+                  ))}
+                </ul>
 
-                {/* QUICK TRUST HIGHLIGHT CHIPS */}
-                <div className="flex flex-wrap gap-2.5 pt-1">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>Instant 24/7 Delivery</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>Zero Activity Logs</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>{settings.warrantyDurationHours}-Hour Warranty</span>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex items-center gap-3">
+                <div className="mt-8 flex flex-wrap items-center gap-3">
                   <Link
                     href="/products"
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm transition-all"
+                    className="inline-flex h-11 items-center gap-2 rounded-md bg-blue-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
                   >
-                    <span>Browse Inventory</span>
-                    <ArrowRight className="w-4 h-4" />
+                    Browse inventory
+                    <ArrowRight className="h-4 w-4" />
                   </Link>
                   <Link
                     href="/contact"
-                    className="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition-all"
+                    className="inline-flex h-11 items-center rounded-md border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50"
                   >
-                    Contact Support
+                    Contact support
                   </Link>
                 </div>
               </div>
 
-              {/* RIGHT: VISUAL HIGH-TECH LIVE STATUS CARD */}
+              {/* Network card */}
               <div className="lg:col-span-5">
-                <div className="bg-gradient-to-br from-slate-900 via-slate-950 to-blue-950 p-6 sm:p-7 rounded-3xl text-white shadow-xl shadow-slate-900/10 space-y-5 border border-slate-800">
-                  
-                  {/* CARD HEADER */}
-                  <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400">
-                        <Wifi className="w-4 h-4" />
-                      </div>
+                <div className="rounded-lg border border-slate-200 bg-white shadow-[0_20px_50px_-30px_rgba(15,23,42,0.35)]">
+                  <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+                        <Activity className="h-4 w-4" />
+                      </span>
                       <div>
-                        <div className="text-xs font-bold text-white">Live Node Monitor</div>
-                        <div className="text-[10px] text-slate-400">Low-Latency Global Cluster</div>
+                        <p className="text-sm font-semibold text-slate-900">Network status</p>
+                        <p className="text-xs text-slate-500">Low-latency server cluster</p>
                       </div>
                     </div>
-
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      99.9% Online
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      Operational
                     </span>
                   </div>
 
-                  {/* LIVE PING METRICS LIST */}
-                  <div className="space-y-2.5">
+                  <ul className="divide-y divide-slate-100">
                     {content.aboutServers.map((srv, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 text-xs transition-colors"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="text-base">{srv.flag}</span>
-                          <span className="font-semibold text-slate-200">{srv.city}</span>
+                      <li key={idx} className="flex items-center gap-3 px-5 py-3.5">
+                        <CountryCode value={srv.flag} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-medium text-slate-800">{srv.city}</span>
+                            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-emerald-700">
+                              <Signal className="h-3.5 w-3.5" />
+                              {srv.ping}
+                            </span>
+                          </div>
+                          {srv.load && (
+                            <div className="mt-2 flex items-center gap-2">
+                              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                                <div className="h-full rounded-full bg-blue-500" style={{ width: `${loadPercent(srv.load)}%` }} />
+                              </div>
+                              <span className="w-16 shrink-0 text-right text-[11px] tabular-nums text-slate-500">Load {srv.load}</span>
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-[11px] font-bold text-emerald-400">{srv.ping}</span>
-                          {srv.load && <span className="text-[10px] text-slate-400 font-mono">Load {srv.load}</span>}
-                        </div>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
 
-                  {/* CARD FOOTER */}
-                  <div className="pt-2 text-[11px] text-slate-400 flex items-center justify-between">
-                    <span className="flex items-center gap-1">
-                      <Lock className="w-3.5 h-3.5 text-blue-400" />
-                      <span>256-Bit AES Encryption</span>
+                  <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Lock className="h-3.5 w-3.5 text-slate-400" />
+                      256-bit AES encryption
                     </span>
-                    <span className="text-blue-300 font-semibold">Instant Swap</span>
+                    <span>Updated continuously</span>
                   </div>
-
                 </div>
               </div>
-
             </div>
-
           </div>
         </section>
 
-        {/* 2. STATS BAR (BALANCED & CLEAN) */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            {content.aboutStats.map((st, idx) => {
-              const Icon = siteIcon(st.icon);
-              const color = STAT_COLORS[idx % STAT_COLORS.length];
-              return (
-                <div
-                  key={idx}
-                  className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-2xl shadow-xs flex items-center gap-4"
-                >
-                  <div className={`w-12 h-12 rounded-2xl ${color} flex items-center justify-center shrink-0`}>
-                    <Icon className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <div className="text-2xl sm:text-3xl font-black text-slate-900">{st.value}</div>
-                    <div className="text-xs text-slate-500 font-medium mt-0.5">{st.label}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 3. VISUAL GLOBAL COVERAGE (GRID OF FLAGS WITH REAL PINGS) */}
-        <section className="w-full bg-white border-y border-slate-200 py-14 sm:py-18">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-1.5">
-                <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">
-                  Global Reach
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                  High-Speed Global Server Locations
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-500">
-                  Connect through our top-performing global tier-1 network nodes.
-                </p>
-              </div>
-
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 self-start sm:self-auto">
-                <Globe2 className="w-4 h-4 text-blue-600" />
-                <span>{globalLocations.length} Regions Listed</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-              {globalLocations.map((loc, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 rounded-2xl bg-slate-50 hover:bg-blue-50/50 border border-slate-200 hover:border-blue-300 transition-all text-center space-y-2 group shadow-2xs"
-                >
-                  <div className="text-3xl">{loc.flag}</div>
-                  <div className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
-                    {loc.country}
-                  </div>
-                  <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-emerald-600">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>{loc.ping}</span>
-                  </div>
+        {/* 2. STATS */}
+        {content.aboutStats.length > 0 && (
+          <section className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 py-10 sm:py-14">
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 lg:grid-cols-4">
+              {content.aboutStats.map((st, idx) => (
+                <div key={idx} className="bg-white p-6 sm:p-8">
+                  <dt className="flex items-center gap-2 text-sm font-medium text-slate-500">
+                    <SiteIcon name={st.icon} className="h-4 w-4 text-blue-600" />
+                    {st.label}
+                  </dt>
+                  <dd className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">{st.value}</dd>
                 </div>
               ))}
-            </div>
-          </div>
-        </section>
+            </dl>
+          </section>
+        )}
 
-        {/* 4. VISUAL DO'S AND DON'TS (USER SAFETY CHECKLIST - NO BORING WALLS OF TEXT) */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 space-y-8">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">
-              Warranty & Safety Rules
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              Account Usage Best Practices
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500">
-              Simple guidelines to keep your account safe and guarantee your {settings.warrantyDurationHours}-hour replacement warranty.
+        {/* 3. LOCATIONS */}
+        {content.aboutLocations.length > 0 && (
+          <section className="w-full bg-white border-y border-slate-200">
+            <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 py-14 sm:py-20">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div className="max-w-2xl">
+                  <p className="text-sm font-semibold text-blue-600">Global reach</p>
+                  <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Server locations</h2>
+                  <p className="mt-2 text-sm sm:text-base text-slate-500">Connect through our best-performing regions.</p>
+                </div>
+                <span className="inline-flex items-center gap-2 self-start rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700 sm:self-auto">
+                  <Globe2 className="h-4 w-4 text-slate-500" />
+                  {content.aboutLocations.length} regions
+                </span>
+              </div>
+
+              <ul className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+                {content.aboutLocations.map((loc, idx) => (
+                  <li key={idx} className="flex items-center gap-3 rounded-lg border border-slate-200 p-4">
+                    <CountryCode value={loc.flag} className="h-9 min-w-11 text-sm" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{loc.country}</p>
+                      {loc.ping && (
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium tabular-nums text-emerald-700">
+                          <Signal className="h-3.5 w-3.5" />
+                          {loc.ping} avg. ping
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
+        {/* 4. RULES */}
+        <section className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 py-14 sm:py-20">
+          <div className="max-w-2xl">
+            <p className="text-sm font-semibold text-blue-600">Warranty & safety</p>
+            <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Account usage best practices</h2>
+            <p className="mt-2 text-sm sm:text-base text-slate-500">
+              Simple rules that keep your account working and your {warranty} replacement warranty valid.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            {/* DO's CARD */}
-            <div className="p-6 sm:p-8 bg-white border border-emerald-200 rounded-3xl shadow-xs space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <Check className="w-5 h-5 stroke-[3]" />
-                </div>
-                <h3 className="text-lg font-bold text-slate-900">Recommended Steps (Do This)</h3>
-              </div>
-              <ul className="space-y-3 text-xs sm:text-sm text-slate-600">
+          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
+            <div className="rounded-lg border border-slate-200 bg-white p-6">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                <CircleCheck className="h-5 w-5 text-emerald-600" />
+                Do this
+              </h3>
+              <ul className="mt-4 space-y-3">
                 {content.aboutDos.map((text, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                  <li key={idx} className="flex items-start gap-3 text-sm leading-relaxed text-slate-600">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.5} />
                     <span>{text}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            {/* DON'Ts CARD */}
-            <div className="p-6 sm:p-8 bg-white border border-rose-200 rounded-3xl shadow-xs space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
-                  <X className="w-5 h-5 stroke-[3]" />
-                </div>
-                <h3 className="text-lg font-bold text-slate-900">Prohibited Actions (Do Not)</h3>
-              </div>
-              <ul className="space-y-3 text-xs sm:text-sm text-slate-600">
+            <div className="rounded-lg border border-slate-200 bg-white p-6">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                <CircleX className="h-5 w-5 text-rose-600" />
+                Don&apos;t do this
+              </h3>
+              <ul className="mt-4 space-y-3">
                 {content.aboutDonts.map((text, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <span className="w-4 h-4 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5">✕</span>
+                  <li key={idx} className="flex items-start gap-3 text-sm leading-relaxed text-slate-600">
+                    <CircleX className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
                     <span>{text}</span>
                   </li>
                 ))}
               </ul>
             </div>
-
           </div>
         </section>
 
-        {/* 5. CTA BANNER */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 text-center">
-          <div className="p-8 sm:p-12 rounded-3xl bg-blue-600 text-white space-y-4 shadow-lg shadow-blue-500/20">
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Ready to Secure Your Connection?
-            </h2>
-            <p className="text-xs sm:text-sm text-blue-100 max-w-lg mx-auto">
-              Check our live verified inventory of NordVPN, ExpressVPN, and private proxies today.
-            </p>
-            <div className="pt-2">
+        {/* 5. CTA */}
+        <section className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 pb-16 sm:pb-20">
+          <div className="flex flex-col gap-6 rounded-lg bg-slate-900 p-8 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-2xl">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">Ready to secure your connection?</h2>
+              <p className="mt-2 text-sm sm:text-base text-slate-300">
+                Browse verified NordVPN, ExpressVPN and private proxy stock — delivered instantly.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
               <Link
                 href="/products"
-                className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-white text-blue-600 font-bold text-sm hover:bg-blue-50 transition-colors shadow-sm"
+                className="inline-flex h-11 items-center gap-2 rounded-md bg-white px-5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100"
               >
-                <span>Go to Store</span>
-                <ArrowRight className="w-4 h-4" />
+                Go to store
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex h-11 items-center rounded-md border border-white/20 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+              >
+                Talk to support
               </Link>
             </div>
           </div>
         </section>
-
       </div>
 
-      {/* FOOTER */}
       <Footer />
     </div>
   );

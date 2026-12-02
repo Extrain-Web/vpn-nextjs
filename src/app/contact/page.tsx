@@ -7,16 +7,33 @@ import {
   MessageCircle,
   Send,
   Mail,
+  Users,
   ChevronRight,
   ShieldCheck,
   CheckCircle2,
   Clock,
-  Users,
+  Headphones,
   AlertCircle,
+  ArrowUpRight,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { useSite } from "@/context/site-context";
 import { useAuth } from "@/context/auth-context";
 import { api, errorMessage } from "@/lib/api-client";
+
+interface Channel {
+  title: string;
+  desc: string;
+  value: string;
+  action: string;
+  href: string;
+  icon: LucideIcon;
+  iconClass: string;
+}
+
+const inputCls =
+  "h-11 w-full rounded-md border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:outline-none focus:ring-3 focus:ring-blue-500/15";
 
 export default function ContactPage() {
   const { settings } = useSite();
@@ -48,241 +65,271 @@ export default function ContactPage() {
     }
   };
 
-  const contactChannels = [
+  const channels: Channel[] = [
     {
-      title: "WhatsApp 24/7 Help Desk",
-      desc: "Fastest response for order issues, replacements, and quick questions.",
-      icon: MessageCircle,
-      action: "Chat on WhatsApp",
+      title: "WhatsApp help desk",
+      desc: "Fastest for order issues and replacements",
+      value: settings.whatsappNumber,
+      action: "Chat",
       href: settings.whatsappLink,
-      badge: "Fastest Response (< 10m)",
-      color: "bg-emerald-50 text-emerald-600 border-emerald-200",
-      btnColor: "bg-emerald-600 hover:bg-emerald-700 text-white",
+      icon: MessageCircle,
+      iconClass: "bg-emerald-50 text-emerald-600",
     },
     {
-      title: "Telegram Official Channel",
-      desc: "Daily stock restock alerts, special discounts, and verified notifications.",
-      icon: Send,
-      action: "Join Telegram Channel",
+      title: "Telegram channel",
+      desc: "Restock alerts, offers and announcements",
+      value: settings.telegramChannel.replace(/^https?:\/\//, ""),
+      action: "Join",
       href: settings.telegramChannel,
-      badge: "Daily Updates",
-      color: "bg-blue-50 text-blue-600 border-blue-200",
-      btnColor: "bg-blue-600 hover:bg-blue-700 text-white",
+      icon: Send,
+      iconClass: "bg-sky-50 text-sky-600",
     },
     ...(settings.telegramGroup
       ? [
           {
-            title: "Telegram Community Group",
-            desc: "Connect with thousands of fellow users, ask questions, and share setups.",
-            icon: Users,
-            action: "Join Discussion Group",
+            title: "Community group",
+            desc: "Ask questions and share setups with other users",
+            value: settings.telegramGroup.replace(/^https?:\/\//, ""),
+            action: "Join",
             href: settings.telegramGroup,
-            badge: "Community",
-            color: "bg-purple-50 text-purple-600 border-purple-200",
-            btnColor: "bg-purple-600 hover:bg-purple-700 text-white",
+            icon: Users,
+            iconClass: "bg-violet-50 text-violet-600",
           },
         ]
       : []),
     ...(settings.supportEmail
       ? [
           {
-            title: "Official Email Support",
-            desc: "Send detailed inquiries, partnership requests, or bulk wholesale orders.",
-            icon: Mail,
-            action: settings.supportEmail,
+            title: "Email support",
+            desc: "Detailed requests, partnerships and bulk orders",
+            value: settings.supportEmail,
+            action: "Email",
             href: `mailto:${settings.supportEmail}`,
-            badge: "Official Inquiries",
-            color: "bg-slate-100 text-slate-700 border-slate-200",
-            btnColor: "bg-slate-900 hover:bg-slate-800 text-white",
+            icon: Mail,
+            iconClass: "bg-slate-100 text-slate-700",
           },
         ]
       : []),
   ];
 
+  const highlights = [
+    { icon: Clock, label: "Typical reply", value: "Under 10 min" },
+    { icon: Headphones, label: "Support hours", value: "24/7" },
+    { icon: ShieldCheck, label: "Replacement window", value: `${settings.warrantyDurationHours} hour${settings.warrantyDurationHours === 1 ? "" : "s"}` },
+  ];
+
   return (
     <div className="w-full min-h-screen bg-slate-50 flex flex-col justify-between">
       <div>
-        {/* 1. HERO BREADCRUMB & HEADER */}
-        <div className="w-full bg-white border-b border-slate-200 py-10 sm:py-14">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-            
-            {/* Breadcrumb */}
-            <nav className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-              <Link href="/" className="hover:text-blue-600 transition-colors">
+        {/* 1. PAGE HEADER */}
+        <section className="w-full bg-white border-b border-slate-200">
+          <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 py-10 sm:py-14">
+            <nav className="flex items-center gap-1.5 text-sm text-slate-500">
+              <Link href="/" className="hover:text-slate-900 transition-colors">
                 Home
               </Link>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-slate-900 font-semibold">Contact & Support</span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+              <span className="font-medium text-slate-900">Contact</span>
             </nav>
 
-            <div className="max-w-2xl space-y-2.5">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold uppercase tracking-wider">
-                🎧 Customer Assistance
-              </span>
-              <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight">
-                We&apos;re Here to <span className="text-blue-600">Help You 24/7</span>
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Need immediate help with your VPN account, proxy credentials, or 1-hour replacement? Connect directly with our online team below.
-              </p>
-            </div>
-
-          </div>
-        </div>
-
-        {/* 2. 4 INSTANT CONTACT CARDS (CLEANLY SEPARATED WITH PROPER TOP SPACING) */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            {contactChannels.map((ch, idx) => {
-              const Icon = ch.icon;
-              return (
-                <div
-                  key={idx}
-                  className="p-6 bg-white border border-slate-200/90 rounded-3xl shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between space-y-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div
-                        className={`w-12 h-12 rounded-2xl ${ch.color} border flex items-center justify-center shrink-0`}
-                      >
-                        <Icon className="w-6 h-6" />
-                      </div>
-                      <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                        {ch.badge}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900">{ch.title}</h3>
-                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">{ch.desc}</p>
-                    </div>
-                  </div>
-
-                  <a
-                    href={ch.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs text-center transition-all shadow-xs ${ch.btnColor}`}
-                  >
-                    {ch.action}
-                  </a>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 3. CONTACT FORM & COMMITMENT SECTION */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            
-            {/* LEFT COLUMN: INTERACTIVE TICKET FORM */}
-            <div className="lg:col-span-7 bg-white p-6 sm:p-10 rounded-3xl border border-slate-200 shadow-sm space-y-6">
-              <div>
-                <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">
-                  Direct Ticket Form
-                </span>
-                <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                  Send Us a Message
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  Submit your request and our support desk will respond to your email or Telegram promptly.
+            <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
+              <div className="lg:col-span-7">
+                <p className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600">
+                  <Headphones className="h-4 w-4" />
+                  Contact & support
+                </p>
+                <h1 className="mt-2 text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-slate-900">
+                  Talk to a real person, any time
+                </h1>
+                <p className="mt-3 max-w-2xl text-base text-slate-600">
+                  Questions about an account, a proxy key or a {warranty.toLowerCase()} replacement? Message us on the channel you
+                  prefer or send the form — we reply fast.
                 </p>
               </div>
 
-              {formSubmitted ? (
-                <div className="p-8 text-center space-y-4 bg-emerald-50 border border-emerald-200 rounded-2xl animate-in zoom-in-95 duration-200">
-                  <div className="w-14 h-14 rounded-full bg-emerald-600 text-white mx-auto flex items-center justify-center shadow-md">
-                    <CheckCircle2 className="w-8 h-8" />
+              <dl className="grid grid-cols-3 divide-x divide-slate-200 rounded-lg border border-slate-200 bg-slate-50 lg:col-span-5">
+                {highlights.map((h) => (
+                  <div key={h.label} className="p-4">
+                    <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                      <h.icon className="h-3.5 w-3.5" />
+                      {h.label}
+                    </dt>
+                    <dd className="mt-1 text-base sm:text-lg font-semibold text-slate-900">{h.value}</dd>
                   </div>
-                  <h4 className="text-lg font-bold text-slate-900">Message Received!</h4>
-                  <p className="text-xs sm:text-sm text-slate-600 max-w-sm mx-auto">
-                    Thank you, {formData.name || "Customer"}. Our active support agent will review your ticket and reply within 15 minutes.
+                ))}
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. CHANNELS + FORM */}
+        <section className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 py-10 sm:py-14">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
+            {/* LEFT: DIRECT CHANNELS & POLICY */}
+            <div className="space-y-6 lg:col-span-5">
+              <div className="rounded-lg border border-slate-200 bg-white">
+                <div className="border-b border-slate-100 px-5 py-4">
+                  <h2 className="text-base font-semibold text-slate-900">Reach us directly</h2>
+                  <p className="text-sm text-slate-500">Pick whichever is easiest for you.</p>
+                </div>
+                <ul className="divide-y divide-slate-100">
+                  {channels.map((ch) => (
+                    <li key={ch.title}>
+                      <a
+                        href={ch.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
+                      >
+                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md ${ch.iconClass}`}>
+                          <ch.icon className="h-5 w-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-slate-900">{ch.title}</span>
+                          <span className="block text-sm text-slate-500">{ch.desc}</span>
+                          <span className="mt-0.5 block truncate text-sm font-medium text-slate-700">{ch.value}</span>
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors group-hover:border-blue-200 group-hover:text-blue-600">
+                          {ch.action}
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-5">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+                    <ShieldCheck className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">{warranty} replacement guarantee</h2>
+                    <p className="text-sm text-slate-500">Report a failed login and we swap it.</p>
+                  </div>
+                </div>
+                <p className="mt-4 text-sm leading-relaxed text-slate-600">
+                  {settings.warrantyPolicyText ||
+                    `If an account fails to authenticate on delivery, send your order ID and a screenshot within ${settings.warrantyDurationHours} hour(s) and we replace it immediately.`}
+                </p>
+                <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-700">
+                  {[
+                    "Include your order ID for the fastest replacement",
+                    "Accounts are checked daily before they go on sale",
+                    "Automated delivery runs 24/7, humans answer 24/7",
+                  ].map((t) => (
+                    <li key={t} className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>{t}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-600">
+                  <Zap className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">Instant delivery, around the clock</h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Paid orders are delivered automatically to your screen and to{" "}
+                    <Link href="/dashboard/orders" className="font-medium text-blue-600 hover:underline">
+                      My Orders
+                    </Link>
+                    , even at night.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT: FORM */}
+            <div className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7">
+              <h2 className="text-xl font-semibold text-slate-900">Send us a message</h2>
+              <p className="mt-1 text-sm text-slate-500">We reply to your email or Telegram/WhatsApp.</p>
+
+              {formSubmitted ? (
+                <div className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 p-8 text-center">
+                  <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
+                  <h3 className="mt-3 text-lg font-semibold text-slate-900">Message received</h3>
+                  <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">
+                    Thanks, {formData.name || "there"}. A support agent will review your request and reply shortly.
                   </p>
                   <button
                     onClick={() => {
                       setFormSubmitted(false);
                       setFormData((f) => ({ ...f, orderId: "", message: "" }));
                     }}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors"
+                    className="mt-5 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
                   >
-                    Send Another Inquiry
+                    Send another message
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                   {error && (
-                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
+                    <div className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
                       <span>{error}</span>
                     </div>
                   )}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Your Name *
-                      </label>
+
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1.5 block text-sm font-medium text-slate-700">Your name</span>
                       <input
                         type="text"
                         required
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                         placeholder="John Doe"
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white text-sm text-slate-900 focus:outline-none transition-all"
+                        className={inputCls}
                       />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Email Address *
-                      </label>
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-sm font-medium text-slate-700">Email address</span>
                       <input
                         type="email"
                         required
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         placeholder="name@gmail.com"
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white text-sm text-slate-900 focus:outline-none transition-all"
+                        className={inputCls}
                       />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Telegram or WhatsApp Handle
-                      </label>
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-sm font-medium text-slate-700">
+                        Telegram or WhatsApp <span className="font-normal text-slate-400">(optional)</span>
+                      </span>
                       <input
                         type="text"
                         value={formData.handle}
                         onChange={(e) => setFormData({ ...formData, handle: e.target.value })}
                         placeholder="@username or phone"
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white text-sm text-slate-900 focus:outline-none transition-all"
+                        className={inputCls}
                       />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Order ID (If applicable)
-                      </label>
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-sm font-medium text-slate-700">
+                        Order ID <span className="font-normal text-slate-400">(optional)</span>
+                      </span>
                       <input
                         type="text"
                         value={formData.orderId}
                         onChange={(e) => setFormData({ ...formData, orderId: e.target.value })}
-                        placeholder="#ORD-89421"
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white text-sm text-slate-900 focus:outline-none transition-all"
+                        placeholder="ORD-123456"
+                        className={inputCls}
                       />
-                    </div>
+                    </label>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Subject / Topic *
-                    </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-medium text-slate-700">Topic</span>
                     <select
                       value={formData.subject}
                       onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white text-sm text-slate-900 focus:outline-none transition-all"
+                      className={`${inputCls} cursor-pointer`}
                     >
                       <option>{warranty} Replacement Guarantee Request</option>
                       <option>VPN Connection & Login Help</option>
@@ -290,92 +337,38 @@ export default function ContactPage() {
                       <option>Bulk Order / Reseller Wholesale</option>
                       <option>Other Inquiry</option>
                     </select>
-                  </div>
+                  </label>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Your Message *
-                    </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-medium text-slate-700">Message</span>
                     <textarea
                       required
-                      rows={4}
+                      rows={6}
                       value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                      placeholder="Please describe your issue, account details, or questions..."
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white text-sm text-slate-900 focus:outline-none transition-all"
+                      placeholder="Describe your issue, the account involved, or your question..."
+                      className={`${inputCls} h-auto py-3 leading-relaxed`}
                     />
-                  </div>
+                  </label>
 
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all disabled:opacity-60"
-                  >
-                    {submitting ? "Sending..." : "Submit Support Ticket"}
-                  </button>
+                  <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-slate-500">By sending you agree that we may contact you about this request.</p>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-blue-600 px-6 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      <Send className="h-4 w-4" />
+                      {submitting ? "Sending..." : "Send message"}
+                    </button>
+                  </div>
                 </form>
               )}
             </div>
-
-            {/* RIGHT COLUMN: SUPPORT COMMITMENT & REPLACEMENT POLICY SUMMARY */}
-            <div className="lg:col-span-5 space-y-6">
-              
-              <div className="p-6 sm:p-8 bg-white rounded-3xl border border-slate-200 shadow-sm space-y-5">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="text-base font-bold text-slate-900">
-                      Replacement Guarantee
-                    </h4>
-                    <p className="text-xs text-slate-500">Fast {warranty.toLowerCase()} resolution policy</p>
-                  </div>
-                </div>
-
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  {settings.warrantyPolicyText ||
-                    `If an account or proxy fails to authenticate upon delivery, provide your order number and screenshot to our WhatsApp or Telegram within ${settings.warrantyDurationHours} hour(s). We issue replacements immediately with zero bureaucracy.`}
-                </p>
-
-                <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                  <div className="flex items-center gap-2 text-xs text-slate-700 font-semibold">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>Average WhatsApp response: &lt; 10 minutes</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-slate-700 font-semibold">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>Verified accounts inspected daily</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-slate-700 font-semibold">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>Direct admin contact available 24/7</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* QUICK HOURS / SLA CARD */}
-              <div className="p-6 bg-slate-900 text-white rounded-3xl shadow-sm space-y-3">
-                <div className="flex items-center gap-2 text-xs text-blue-400 font-bold uppercase tracking-wider">
-                  <Clock className="w-4 h-4" />
-                  <span>Working Hours & SLA</span>
-                </div>
-                <div className="text-lg font-bold text-white">
-                  Automated Delivery: <span className="text-emerald-400">24/7/365</span>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Our digital stock server automatically dispenses credentials anytime. Live human agents are available 24/7 on WhatsApp & Telegram.
-                </p>
-              </div>
-
-            </div>
-
           </div>
-        </div>
-
+        </section>
       </div>
 
-      {/* FOOTER */}
       <Footer />
     </div>
   );

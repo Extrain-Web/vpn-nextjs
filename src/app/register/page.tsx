@@ -12,6 +12,9 @@ import {
   ArrowRight,
   MessageCircle,
   Sparkles,
+  Zap,
+  Wallet,
+  ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { useSite } from "@/context/site-context";
@@ -257,15 +260,15 @@ export default function RegisterPage() {
           {/* PERKS ROW */}
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500 text-center">
             <div className="flex flex-col items-center gap-1">
-              <span className="font-bold text-slate-800">⚡ 0s Instant</span>
+              <span className="font-bold text-slate-800 inline-flex items-center gap-1"><Zap className="w-3.5 h-3.5 text-amber-500" />0s Instant</span>
               <span>Auto Delivery</span>
             </div>
             <div className="flex flex-col items-center gap-1 border-x border-slate-100">
-              <span className="font-bold text-slate-800">💳 Free Wallet</span>
+              <span className="font-bold text-slate-800 inline-flex items-center gap-1"><Wallet className="w-3.5 h-3.5 text-emerald-600" />Free Wallet</span>
               <span>Deposit Balance</span>
             </div>
             <div className="flex flex-col items-center gap-1">
-              <span className="font-bold text-slate-800">🤝 1-Hour</span>
+              <span className="font-bold text-slate-800 inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-blue-600" />{settings.warrantyDurationHours}-Hour</span>
               <span>Warranty Swap</span>
             </div>
           </div>

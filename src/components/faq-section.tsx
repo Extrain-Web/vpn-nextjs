@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronDown, HelpCircle, MessageCircle, Send, ShieldCheck } from "lucide-react";
+import { ChevronDown, MessageCircle, Send, LifeBuoy } from "lucide-react";
 import { useSite } from "@/context/site-context";
 
 export default function FAQSection() {
@@ -12,95 +12,76 @@ export default function FAQSection() {
   if (!faqs.length) return null;
 
   return (
-    <section className="w-full py-16 sm:py-24 bg-slate-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-
-          {/* LEFT COLUMN: FAQ HEADER & SUPPORT BOX */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="space-y-3">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold uppercase tracking-wider">
-                <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
-                <span>Frequently Asked Questions</span>
-              </span>
-              <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-                Got Questions? <br className="hidden sm:inline" />
-                We&apos;ve Got <span className="text-blue-600">Answers</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Everything you need to know about our verified VPN accounts, proxies, delivery speed, and replacement policy.
+    <section className="w-full py-16 sm:py-20 bg-slate-50">
+      <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          {/* LEFT: HEADER & SUPPORT BOX */}
+          <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-28">
+            <div>
+              <p className="text-sm font-semibold text-blue-600">FAQ</p>
+              <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Frequently asked questions</h2>
+              <p className="mt-2 text-sm sm:text-base text-slate-500">
+                Delivery speed, replacement warranty, devices and support — everything in one place.
               </p>
             </div>
 
-            {/* DIRECT SUPPORT CARD */}
-            <div className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-xs space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-6 h-6" />
-                </div>
+            <div className="rounded-lg border border-slate-200 bg-white p-5">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+                  <LifeBuoy className="h-5 w-5" />
+                </span>
                 <div>
-                  <h4 className="text-sm font-bold text-slate-900">Still need help?</h4>
-                  <p className="text-xs text-slate-500">Our admin is online 24/7 to assist you.</p>
+                  <h3 className="text-sm font-semibold text-slate-900">Still need help?</h3>
+                  <p className="text-sm text-slate-500">Our team answers 24/7.</p>
                 </div>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <div className="mt-4 grid grid-cols-2 gap-2">
                 <a
                   href={settings.whatsappLink}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs"
+                  className="inline-flex items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
                 >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>WhatsApp Chat</span>
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp
                 </a>
                 <a
                   href={settings.telegramChannel}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors shadow-2xs"
+                  className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
                 >
-                  <Send className="w-4 h-4" />
-                  <span>Telegram Channel</span>
+                  <Send className="h-4 w-4 text-sky-600" />
+                  Telegram
                 </a>
               </div>
             </div>
           </div>
 
-          {/* RIGHT COLUMN: INTERACTIVE ACCORDION LIST */}
-          <div className="lg:col-span-7 space-y-3">
+          {/* RIGHT: ACCORDION */}
+          <div className="lg:col-span-8 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {faqs.map((faq, idx) => {
               const isOpen = openIndex === idx;
               return (
-                <div
-                  key={idx}
-                  className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs transition-all"
-                >
+                <div key={idx}>
                   <button
                     onClick={() => setOpenIndex(isOpen ? null : idx)}
-                    className="w-full p-5 text-left flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-slate-900 hover:text-blue-600 transition-colors"
+                    aria-expanded={isOpen}
+                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[15px] font-semibold text-slate-900 transition-colors hover:text-blue-600"
                   >
                     <span>{faq.question}</span>
                     <ChevronDown
-                      className={`w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0 ${
-                        isOpen ? "rotate-180 text-blue-600" : ""
-                      }`}
+                      className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-180 text-blue-600" : ""}`}
                     />
                   </button>
-
                   {isOpen && (
-                    <div className="px-5 pb-5 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3 animate-in fade-in duration-150 whitespace-pre-line">
-                      {faq.answer}
-                    </div>
+                    <div className="px-5 pb-5 -mt-1 text-sm leading-relaxed text-slate-600 whitespace-pre-line">{faq.answer}</div>
                   )}
                 </div>
               );
             })}
           </div>
-
         </div>
-
       </div>
     </section>
   );
