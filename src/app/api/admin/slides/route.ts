@@ -4,13 +4,13 @@ import { createSlide, listSlides, reorderSlides } from "@/lib/server/slides";
 
 export const GET = route(async () => {
   await requireAdmin();
-  return { slides: listSlides(false) };
+  return { slides: await listSlides(false) };
 });
 
 export const POST = route(async (req) => {
   await requireAdmin();
   const body = await readJson(req);
-  return { slide: createSlide(body) };
+  return { slide: await createSlide(body) };
 });
 
 /** Save a new display order: { ids: number[] } */
@@ -18,5 +18,5 @@ export const PUT = route(async (req) => {
   await requireAdmin();
   const body = await readJson<{ ids?: unknown }>(req);
   const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : [];
-  return { slides: reorderSlides(ids) };
+  return { slides: await reorderSlides(ids) };
 });

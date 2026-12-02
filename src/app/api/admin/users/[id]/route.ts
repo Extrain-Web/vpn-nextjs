@@ -7,5 +7,5 @@ export const PATCH = route<{ id: string }>(async (req, { params }) => {
   const admin = await requireAdmin();
   const { id } = await params;
   const body = await readJson(req);
-  return { user: adminUpdateUser(admin, Number(id), body) };
+  return { user: await adminUpdateUser(admin, Number(id), body) };
 });

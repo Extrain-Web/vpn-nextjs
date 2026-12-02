@@ -4,5 +4,5 @@ import { listAllInquiries } from "@/lib/server/inquiries";
 
 export const GET = route(async () => {
   await requireAdmin();
-  return { inquiries: listAllInquiries() };
+  return { inquiries: await listAllInquiries() };
 });

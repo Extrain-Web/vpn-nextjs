@@ -5,19 +5,19 @@ import { deleteProduct, getProduct, listCategories, updateProduct } from "@/lib/
 export const GET = route<{ id: string }>(async (_req, { params }) => {
   await requireAdmin();
   const { id } = await params;
-  return { product: getProduct(id, { includeInactive: true }), categories: listCategories() };
+  return { product: await getProduct(id, { includeInactive: true }), categories: await listCategories() };
 });
 
 export const PATCH = route<{ id: string }>(async (req, { params }) => {
   await requireAdmin();
   const { id } = await params;
   const body = await readJson(req);
-  return { product: updateProduct(id, body) };
+  return { product: await updateProduct(id, body) };
 });
 
 export const DELETE = route<{ id: string }>(async (_req, { params }) => {
   await requireAdmin();
   const { id } = await params;
-  deleteProduct(id);
+  await deleteProduct(id);
   return { ok: true };
 });

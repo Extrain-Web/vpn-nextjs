@@ -1,5 +1,5 @@
 import "server-only";
-import { all, one, run, nowIso, tx } from "./db";
+import { col, nextId, NO_ID, nowIso } from "./db";
 import { ICON_KEYS } from "@/lib/defaults";
 import { badRequest, bool, notFound, str, urlOrPath } from "./http";
 import type { HeroSlide, HeroStat, IconKey } from "@/lib/types";
@@ -19,7 +19,11 @@ interface SlideRow {
   stats: string;
   is_active: number;
   sort_order: number;
+  created_at: string;
+  updated_at: string;
 }
+
+const slides = () => col<SlideRow>("hero_slides");
 
 function toSlide(r: SlideRow): HeroSlide {
   let stats: HeroStat[] = [];
@@ -46,10 +50,11 @@ function toSlide(r: SlideRow): HeroSlide {
   };
 }
 
-export function listSlides(activeOnly = false): HeroSlide[] {
-  const rows = all<SlideRow>(
-    `SELECT * FROM hero_slides ${activeOnly ? "WHERE is_active = 1" : ""} ORDER BY sort_order, id`
-  );
+export async function listSlides(activeOnly = false): Promise<HeroSlide[]> {
+  const rows = await (await slides())
+    .find(activeOnly ? { is_active: 1 } : {}, NO_ID)
+    .sort({ sort_order: 1, id: 1 })
+    .toArray();
   return rows.map(toSlide);
 }
 
@@ -82,72 +87,56 @@ function parseSlide(input: Record<string, unknown>) {
   };
 }
 
-export function createSlide(input: Record<string, unknown>): HeroSlide {
-  const s = parseSlide(input);
-  const max = one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM hero_slides");
-  const now = nowIso();
-  const res = run(
-    `INSERT INTO hero_slides (badge_text, badge_icon, title, highlight_text, description, primary_btn_text,
-      primary_btn_href, secondary_btn_text, secondary_btn_href, image_url, stats, is_active, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    s.badgeText,
-    s.badgeIcon,
-    s.title,
-    s.highlightText,
-    s.description,
-    s.primaryBtnText,
-    s.primaryBtnHref,
-    s.secondaryBtnText,
-    s.secondaryBtnHref,
-    s.imageUrl,
-    JSON.stringify(s.stats),
-    s.isActive ? 1 : 0,
-    (max?.m ?? -1) + 1,
-    now,
-    now
-  );
-  return getSlide(Number(res.lastInsertRowid));
+function slideFields(s: ReturnType<typeof parseSlide>) {
+  return {
+    badge_text: s.badgeText,
+    badge_icon: s.badgeIcon,
+    title: s.title,
+    highlight_text: s.highlightText,
+    description: s.description,
+    primary_btn_text: s.primaryBtnText,
+    primary_btn_href: s.primaryBtnHref,
+    secondary_btn_text: s.secondaryBtnText,
+    secondary_btn_href: s.secondaryBtnHref,
+    image_url: s.imageUrl,
+    stats: JSON.stringify(s.stats),
+    is_active: s.isActive ? 1 : 0,
+  };
 }
 
-export function getSlide(id: number): HeroSlide {
-  const row = one<SlideRow>("SELECT * FROM hero_slides WHERE id = ?", id);
+export async function createSlide(input: Record<string, unknown>): Promise<HeroSlide> {
+  const s = parseSlide(input);
+  const c = await slides();
+  const top = await c.find({}, { projection: { _id: 0, sort_order: 1 } }).sort({ sort_order: -1 }).limit(1).next();
+  const now = nowIso();
+  const id = await nextId("hero_slides");
+  await c.insertOne({ id, ...slideFields(s), sort_order: (top?.sort_order ?? -1) + 1, created_at: now, updated_at: now });
+  return getSlide(id);
+}
+
+export async function getSlide(id: number): Promise<HeroSlide> {
+  const row = await (await slides()).findOne({ id }, NO_ID);
   if (!row) throw notFound("Slide not found.");
   return toSlide(row);
 }
 
-export function updateSlide(id: number, input: Record<string, unknown>): HeroSlide {
-  const existing = getSlide(id);
+export async function updateSlide(id: number, input: Record<string, unknown>): Promise<HeroSlide> {
+  const existing = await getSlide(id);
   const s = parseSlide({ ...existing, ...input });
-  run(
-    `UPDATE hero_slides SET badge_text = ?, badge_icon = ?, title = ?, highlight_text = ?, description = ?,
-      primary_btn_text = ?, primary_btn_href = ?, secondary_btn_text = ?, secondary_btn_href = ?, image_url = ?,
-      stats = ?, is_active = ?, updated_at = ? WHERE id = ?`,
-    s.badgeText,
-    s.badgeIcon,
-    s.title,
-    s.highlightText,
-    s.description,
-    s.primaryBtnText,
-    s.primaryBtnHref,
-    s.secondaryBtnText,
-    s.secondaryBtnHref,
-    s.imageUrl,
-    JSON.stringify(s.stats),
-    s.isActive ? 1 : 0,
-    nowIso(),
-    id
-  );
+  await (await slides()).updateOne({ id }, { $set: { ...slideFields(s), updated_at: nowIso() } });
   return getSlide(id);
 }
 
-export function deleteSlide(id: number) {
-  getSlide(id);
-  run("DELETE FROM hero_slides WHERE id = ?", id);
+export async function deleteSlide(id: number) {
+  await getSlide(id);
+  await (await slides()).deleteOne({ id });
 }
 
-export function reorderSlides(ids: number[]) {
-  tx(() => {
-    ids.forEach((id, idx) => run("UPDATE hero_slides SET sort_order = ? WHERE id = ?", idx, id));
-  });
+export async function reorderSlides(ids: number[]) {
+  if (ids.length) {
+    await (await slides()).bulkWrite(
+      ids.map((id, idx) => ({ updateOne: { filter: { id }, update: { $set: { sort_order: idx } } } }))
+    );
+  }
   return listSlides(false);
 }

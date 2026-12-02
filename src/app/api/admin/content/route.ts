@@ -4,11 +4,11 @@ import { getContent, saveContent } from "@/lib/server/settings";
 
 export const GET = route(async () => {
   await requireAdmin();
-  return { content: getContent() };
+  return { content: await getContent() };
 });
 
 export const PUT = route(async (req) => {
   await requireAdmin();
   const body = await readJson(req);
-  return { content: saveContent(body) };
+  return { content: await saveContent(body) };
 });

@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   cacheLife("max");
   cacheTag(SITE_SETTINGS_TAG);
   try {
-    const s = getSettings();
+    const s = await getSettings();
     return {
       title: `${s.siteName} - Fast & Secure Servers`,
       description: s.siteTagline,

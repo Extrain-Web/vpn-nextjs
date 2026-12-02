@@ -1,25 +1,27 @@
-# NexVPN Store — Next.js 16 + local SQLite backend
+# NexVPN Store — Next.js 16 + MongoDB backend
 
 A complete digital-account store (VPN accounts, proxies, social/texting accounts) with
 instant auto-delivery, a customer wallet, and a full admin CMS. Everything is dynamic and
-stored in a **local SQLite database** — no external database server is required.
+stored in **MongoDB** (works with MongoDB Atlas, so it can be deployed to Vercel or any host).
 
 ## Requirements
 
-- **Node.js 22.13+ (Node 24 recommended)** — the app uses Node's built-in `node:sqlite`.
+- **Node.js 22.13+ (Node 24 recommended)**
 - npm
+- A MongoDB database (MongoDB Atlas free tier is enough)
 
 ## Getting started
 
 ```bash
 npm install
+cp .env.example .env.local   # then put your MONGODB_URI in .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. On the first request the database is created in `data/nexvpn.db`
-and seeded with the catalog, hero banners, page content, site settings, an admin account and
-a demo customer. Login details for both accounts are in [`.env.example`](.env.example) —
-**change the admin password** (Dashboard → Account Settings) before going live.
+Open http://localhost:3000. On the first request the database is seeded with the catalog,
+hero banners, page content, site settings, an admin account and a demo customer. Login
+details for both accounts are in [`.env.example`](.env.example) — **change the admin
+password** (Dashboard → Account Settings) before going live.
 
 Production:
 
@@ -28,8 +30,22 @@ npm run build
 npm start
 ```
 
-To start over from the factory data, stop the server and delete the `data/` folder.
-Back up `data/` to back up the whole store (database + uploaded images).
+On Vercel, add `MONGODB_URI` (and optionally `MONGODB_DB`) under Project → Settings →
+Environment Variables.
+
+To start over from the factory data, drop the MongoDB database (`MONGODB_DB`, default `nexvpn`).
+
+## Moving an existing SQLite store to MongoDB
+
+Earlier versions kept everything in `data/nexvpn.db` and `data/uploads`. To copy all of it
+(users, passwords, wallets, orders, stock, deposits, tickets, banners, settings and uploaded
+images — with the same ids) into MongoDB:
+
+```bash
+node --env-file=.env.local scripts/migrate-sqlite-to-mongo.mjs
+```
+
+It refuses to touch a MongoDB database that already has data; add `--force` to replace it.
 
 ## What is dynamic
 
@@ -52,7 +68,8 @@ instantly (also saved in *My Orders*).
 
 - `src/lib/server/` — database (`db.ts`, `seed.ts`), auth/sessions, and one service per domain
 - `src/app/api/` — JSON route handlers (`/api/auth`, `/api/account`, `/api/admin`, public)
-- `src/app/uploads/[name]` — serves images uploaded from the admin panel (`data/uploads`)
+- `src/app/uploads/[name]` — serves images uploaded from the admin panel (stored in MongoDB)
+- `scripts/migrate-sqlite-to-mongo.mjs` — one-time copy of an old SQLite store into MongoDB
 - `src/proxy.ts` — redirects signed-out visitors away from `/dashboard` and `/admin`
 - `src/context/` — client providers for site settings, the signed-in user and currency
 

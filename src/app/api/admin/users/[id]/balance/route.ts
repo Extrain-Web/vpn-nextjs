@@ -7,5 +7,5 @@ export const POST = route<{ id: string }>(async (req, { params }) => {
   await requireAdmin();
   const { id } = await params;
   const body = await readJson(req);
-  return { user: adminAdjustBalance(Number(id), body) };
+  return { user: await adminAdjustBalance(Number(id), body) };
 });

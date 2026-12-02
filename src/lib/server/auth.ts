@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { one, run, nowIso } from "./db";
+import { col, NO_ID, nowIso } from "./db";
 import { randomToken, sha256 } from "./password";
 import { forbidden, unauthorized } from "./http";
 import type { SessionUser, UserRole, UserStatus } from "@/lib/types";
@@ -21,6 +21,14 @@ export interface UserRow {
   created_at: string;
   updated_at: string;
   last_login_at: string | null;
+}
+
+interface SessionRow {
+  id: string;
+  user_id: number;
+  expires_at: string;
+  created_at: string;
+  user_agent: string;
 }
 
 export function toSessionUser(u: UserRow): SessionUser {
@@ -50,17 +58,17 @@ export async function createSession(userId: number, remember: boolean, userAgent
   const token = randomToken(32);
   const ms = remember ? LONG_SESSION_DAYS * 86_400_000 : SHORT_SESSION_HOURS * 3_600_000;
   const expires = new Date(Date.now() + ms);
-  run(
-    "INSERT INTO sessions (id, user_id, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?)",
-    sha256(token),
-    userId,
-    expires.toISOString(),
-    nowIso(),
-    userAgent.slice(0, 300)
-  );
-  run("UPDATE users SET last_login_at = ? WHERE id = ?", nowIso(), userId);
+  const sessions = await col<SessionRow>("sessions");
+  await sessions.insertOne({
+    id: sha256(token),
+    user_id: userId,
+    expires_at: expires.toISOString(),
+    created_at: nowIso(),
+    user_agent: userAgent.slice(0, 300),
+  });
+  await (await col<UserRow>("users")).updateOne({ id: userId }, { $set: { last_login_at: nowIso() } });
   // Opportunistic cleanup of expired sessions
-  run("DELETE FROM sessions WHERE expires_at < ?", nowIso());
+  await sessions.deleteMany({ expires_at: { $lt: nowIso() } });
 
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
@@ -75,7 +83,7 @@ export async function createSession(userId: number, remember: boolean, userAgent
 export async function destroySession() {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
-  if (token) run("DELETE FROM sessions WHERE id = ?", sha256(token));
+  if (token) await (await col<SessionRow>("sessions")).deleteOne({ id: sha256(token) });
   store.delete(SESSION_COOKIE);
 }
 
@@ -84,16 +92,16 @@ export async function getCurrentUserRow(): Promise<UserRow | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const row = one<UserRow & { expires_at: string }>(
-    `SELECT u.*, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
-    sha256(token)
-  );
-  if (!row) return null;
-  if (row.expires_at < nowIso() || row.status !== "active") {
-    run("DELETE FROM sessions WHERE id = ?", sha256(token));
+  const sessions = await col<SessionRow>("sessions");
+  const session = await sessions.findOne({ id: sha256(token) }, NO_ID);
+  if (!session) return null;
+  const user = await (await col<UserRow>("users")).findOne({ id: session.user_id }, NO_ID);
+  if (!user) return null;
+  if (session.expires_at < nowIso() || user.status !== "active") {
+    await sessions.deleteOne({ id: sha256(token) });
     return null;
   }
-  return row;
+  return user;
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
@@ -113,11 +121,12 @@ export async function requireAdmin(): Promise<UserRow> {
   return row;
 }
 
-export function revokeUserSessions(userId: number, exceptToken?: string) {
+export async function revokeUserSessions(userId: number, exceptToken?: string) {
+  const sessions = await col<SessionRow>("sessions");
   if (exceptToken) {
-    run("DELETE FROM sessions WHERE user_id = ? AND id <> ?", userId, sha256(exceptToken));
+    await sessions.deleteMany({ user_id: userId, id: { $ne: sha256(exceptToken) } });
   } else {
-    run("DELETE FROM sessions WHERE user_id = ?", userId);
+    await sessions.deleteMany({ user_id: userId });
   }
 }
 

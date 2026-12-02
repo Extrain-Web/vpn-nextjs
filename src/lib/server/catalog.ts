@@ -1,11 +1,11 @@
 import "server-only";
-import { all, one, run, nowIso, tx } from "./db";
+import { col, isDuplicateKey, nextId, NO_ID, nowIso } from "./db";
 import { BRAND_COLOR_OPTIONS } from "@/lib/defaults";
 import { badRequest, bool, conflict, notFound, num, str } from "./http";
 import { randomCode } from "./password";
 import type { Category, Product, StockItem } from "@/lib/types";
 
-interface ProductRow {
+interface ProductDoc {
   id: string;
   name: string;
   category: string;
@@ -20,10 +20,33 @@ interface ProductRow {
   is_popular: number;
   is_active: number;
   sort_order: number;
-  stock: number;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
-function toProduct(r: ProductRow): Product {
+interface CategoryDoc {
+  id: number;
+  name: string;
+  sort_order: number;
+  created_at: string;
+}
+
+interface StockDoc {
+  id: number;
+  product_id: string;
+  content: string;
+  status: "available" | "sold" | "replaced";
+  order_id: string | null;
+  created_at: string;
+  sold_at: string | null;
+}
+
+const products = () => col<ProductDoc>("products");
+const categories = () => col<CategoryDoc>("categories");
+const stockItems = () => col<StockDoc>("stock_items");
+
+function toProduct(r: ProductDoc, stock: number): Product {
   let rules: string[] = [];
   try {
     rules = JSON.parse(r.rules);
@@ -39,7 +62,7 @@ function toProduct(r: ProductRow): Product {
     brandLogoText: r.brand_logo_text,
     brandColor: r.brand_color,
     brandLogoUrl: r.brand_logo_url || undefined,
-    stock: Number(r.stock ?? 0),
+    stock: Number(stock ?? 0),
     priceNGN: r.price_ngn,
     priceUSD: r.price_usd,
     rules,
@@ -50,47 +73,84 @@ function toProduct(r: ProductRow): Product {
   };
 }
 
-const PRODUCT_SELECT = `
-  SELECT p.*,
-    (SELECT COUNT(*) FROM stock_items s WHERE s.product_id = p.id AND s.status = 'available') AS stock
-  FROM products p
-  LEFT JOIN categories c ON c.name = p.category
-  WHERE p.deleted_at IS NULL`;
+/** Number of unsold credentials per product. */
+export async function availableStockCounts(productIds?: string[]): Promise<Map<string, number>> {
+  const match: Record<string, unknown> = { status: "available" };
+  if (productIds) match.product_id = { $in: productIds };
+  const rows = await (await stockItems())
+    .aggregate<{ _id: string; c: number }>([{ $match: match }, { $group: { _id: "$product_id", c: { $sum: 1 } } }])
+    .toArray();
+  return new Map(rows.map((r) => [r._id, r.c]));
+}
 
-const PRODUCT_ORDER = "ORDER BY COALESCE(c.sort_order, 9999), p.sort_order, p.created_at";
+/** Loads products with their stock, ordered by category order, product order, then age. */
+async function loadProducts(filter: Record<string, unknown>): Promise<Product[]> {
+  const [rows, cats] = await Promise.all([
+    (await products()).find({ deleted_at: null, ...filter }, NO_ID).toArray(),
+    (await categories()).find({}, NO_ID).toArray(),
+  ]);
+  const catOrder = new Map(cats.map((c) => [c.name, c.sort_order]));
+  const stock = await availableStockCounts(rows.map((r) => r.id));
+  rows.sort(
+    (a, b) =>
+      (catOrder.get(a.category) ?? 9999) - (catOrder.get(b.category) ?? 9999) ||
+      a.sort_order - b.sort_order ||
+      a.created_at.localeCompare(b.created_at)
+  );
+  return rows.map((r) => toProduct(r, stock.get(r.id) ?? 0));
+}
 
 /** Products visible in the public store (active only). */
-export function listPublicProducts(): Product[] {
-  return all<ProductRow>(`${PRODUCT_SELECT} AND p.is_active = 1 ${PRODUCT_ORDER}`).map(toProduct);
+export async function listPublicProducts(): Promise<Product[]> {
+  return loadProducts({ is_active: 1 });
 }
 
 /** All non-deleted products, for the admin panel. */
-export function listAllProducts(): Product[] {
-  return all<ProductRow>(`${PRODUCT_SELECT} ${PRODUCT_ORDER}`).map(toProduct);
+export async function listAllProducts(): Promise<Product[]> {
+  return loadProducts({});
 }
 
-export function getProduct(id: string, opts: { includeInactive?: boolean } = {}): Product {
-  const row = one<ProductRow>(
-    `${PRODUCT_SELECT} AND p.id = ? ${opts.includeInactive ? "" : "AND p.is_active = 1"}`,
-    id
+export async function getProduct(id: string, opts: { includeInactive?: boolean } = {}): Promise<Product> {
+  const row = await (await products()).findOne(
+    { id, deleted_at: null, ...(opts.includeInactive ? {} : { is_active: 1 }) },
+    NO_ID
   );
   if (!row) throw notFound("Product not found.");
-  return toProduct(row);
+  const stock = await (await stockItems()).countDocuments({ product_id: id, status: "available" });
+  return toProduct(row, stock);
 }
 
-export function listCategories(): Category[] {
-  return all<{ id: number; name: string; sort_order: number; product_count: number }>(
-    `SELECT c.id, c.name, c.sort_order,
-       (SELECT COUNT(*) FROM products p WHERE p.category = c.name AND p.deleted_at IS NULL) AS product_count
-     FROM categories c ORDER BY c.sort_order, c.id`
-  ).map((r) => ({ id: r.id, name: r.name, sortOrder: r.sort_order, productCount: Number(r.product_count) }));
+export async function listCategories(): Promise<Category[]> {
+  const [cats, counts] = await Promise.all([
+    (await categories()).find({}, NO_ID).sort({ sort_order: 1, id: 1 }).toArray(),
+    (await products())
+      .aggregate<{ _id: string; c: number }>([
+        { $match: { deleted_at: null } },
+        { $group: { _id: "$category", c: { $sum: 1 } } },
+      ])
+      .toArray(),
+  ]);
+  const byName = new Map(counts.map((c) => [c._id, c.c]));
+  return cats.map((r) => ({ id: r.id, name: r.name, sortOrder: r.sort_order, productCount: Number(byName.get(r.name) ?? 0) }));
 }
 
-function ensureCategory(name: string) {
-  const exists = one("SELECT id FROM categories WHERE name = ?", name);
-  if (exists) return;
-  const max = one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM categories");
-  run("INSERT INTO categories (name, sort_order, created_at) VALUES (?, ?, ?)", name, (max?.m ?? -1) + 1, nowIso());
+async function maxSortOrder(collection: "categories" | "products", filter: Record<string, unknown> = {}) {
+  const top = await (await col<{ sort_order: number }>(collection))
+    .find(filter, { projection: { _id: 0, sort_order: 1 } })
+    .sort({ sort_order: -1 })
+    .limit(1)
+    .next();
+  return top?.sort_order ?? -1;
+}
+
+async function ensureCategory(name: string) {
+  const cats = await categories();
+  if (await cats.findOne({ name })) return;
+  try {
+    await cats.insertOne({ id: await nextId("categories"), name, sort_order: (await maxSortOrder("categories")) + 1, created_at: nowIso() });
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err; // created by a parallel request
+  }
 }
 
 function slugify(s: string) {
@@ -137,74 +197,67 @@ function parseProduct(input: Record<string, unknown>) {
   };
 }
 
-export function createProduct(input: Record<string, unknown>): Product {
+export async function createProduct(input: Record<string, unknown>): Promise<Product> {
   const p = parseProduct(input);
   const initialStock = parseStockLines(input.initialStock);
-  return tx(() => {
-    ensureCategory(p.category);
-    const id = `${slugify(p.brand)}-${randomCode(6).toLowerCase()}`;
-    const max = one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM products WHERE category = ?", p.category);
-    const now = nowIso();
-    run(
-      `INSERT INTO products (id, name, category, brand, brand_logo_text, brand_color, brand_logo_url, price_ngn, price_usd,
-        description, rules, is_popular, is_active, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id,
-      p.name,
-      p.category,
-      p.brand,
-      p.brandLogoText,
-      p.brandColor,
-      p.brandLogoUrl,
-      p.priceNGN,
-      p.priceUSD,
-      p.description || p.name,
-      JSON.stringify(p.rules),
-      p.isPopular ? 1 : 0,
-      p.isActive ? 1 : 0,
-      (max?.m ?? -1) + 1,
-      now,
-      now
-    );
-    if (initialStock.length) addStock(id, initialStock);
-    return getProduct(id, { includeInactive: true });
+  await ensureCategory(p.category);
+  const id = `${slugify(p.brand)}-${randomCode(6).toLowerCase()}`;
+  const now = nowIso();
+  await (await products()).insertOne({
+    id,
+    name: p.name,
+    category: p.category,
+    brand: p.brand,
+    brand_logo_text: p.brandLogoText,
+    brand_color: p.brandColor,
+    brand_logo_url: p.brandLogoUrl,
+    price_ngn: p.priceNGN,
+    price_usd: p.priceUSD,
+    description: p.description || p.name,
+    rules: JSON.stringify(p.rules),
+    is_popular: p.isPopular ? 1 : 0,
+    is_active: p.isActive ? 1 : 0,
+    sort_order: (await maxSortOrder("products", { category: p.category })) + 1,
+    deleted_at: null,
+    created_at: now,
+    updated_at: now,
   });
+  if (initialStock.length) await addStock(id, initialStock);
+  return getProduct(id, { includeInactive: true });
 }
 
-export function updateProduct(id: string, input: Record<string, unknown>): Product {
-  const existing = getProduct(id, { includeInactive: true });
+export async function updateProduct(id: string, input: Record<string, unknown>): Promise<Product> {
+  const existing = await getProduct(id, { includeInactive: true });
   const p = parseProduct({ ...existing, ...input });
-  return tx(() => {
-    ensureCategory(p.category);
-    run(
-      `UPDATE products SET name = ?, category = ?, brand = ?, brand_logo_text = ?, brand_color = ?, brand_logo_url = ?, price_ngn = ?,
-        price_usd = ?, description = ?, rules = ?, is_popular = ?, is_active = ?, updated_at = ? WHERE id = ?`,
-      p.name,
-      p.category,
-      p.brand,
-      p.brandLogoText,
-      p.brandColor,
-      p.brandLogoUrl,
-      p.priceNGN,
-      p.priceUSD,
-      p.description || p.name,
-      JSON.stringify(p.rules),
-      p.isPopular ? 1 : 0,
-      p.isActive ? 1 : 0,
-      nowIso(),
-      id
-    );
-    return getProduct(id, { includeInactive: true });
-  });
+  await ensureCategory(p.category);
+  await (await products()).updateOne(
+    { id },
+    {
+      $set: {
+        name: p.name,
+        category: p.category,
+        brand: p.brand,
+        brand_logo_text: p.brandLogoText,
+        brand_color: p.brandColor,
+        brand_logo_url: p.brandLogoUrl,
+        price_ngn: p.priceNGN,
+        price_usd: p.priceUSD,
+        description: p.description || p.name,
+        rules: JSON.stringify(p.rules),
+        is_popular: p.isPopular ? 1 : 0,
+        is_active: p.isActive ? 1 : 0,
+        updated_at: nowIso(),
+      },
+    }
+  );
+  return getProduct(id, { includeInactive: true });
 }
 
 /** Soft-deletes a product. Sold credentials stay attached to past orders; unsold stock is removed. */
-export function deleteProduct(id: string) {
-  getProduct(id, { includeInactive: true });
-  tx(() => {
-    run("DELETE FROM stock_items WHERE product_id = ? AND status = 'available'", id);
-    run("UPDATE products SET deleted_at = ?, is_active = 0, updated_at = ? WHERE id = ?", nowIso(), nowIso(), id);
-  });
+export async function deleteProduct(id: string) {
+  await getProduct(id, { includeInactive: true });
+  await (await stockItems()).deleteMany({ product_id: id, status: "available" });
+  await (await products()).updateOne({ id }, { $set: { deleted_at: nowIso(), is_active: 0, updated_at: nowIso() } });
 }
 
 // ---------- inventory (credentials) ----------
@@ -219,74 +272,84 @@ export function parseStockLines(value: unknown): string[] {
   return lines;
 }
 
-export function addStock(productId: string, lines: string[]): number {
+export async function addStock(productId: string, lines: string[]): Promise<number> {
   if (!lines.length) throw badRequest("Please paste at least one credential line.");
-  getProduct(productId, { includeInactive: true });
+  await getProduct(productId, { includeInactive: true });
   const now = nowIso();
-  tx(() => {
-    for (const line of lines) {
-      run("INSERT INTO stock_items (product_id, content, status, created_at) VALUES (?, ?, 'available', ?)", productId, line, now);
-    }
-  });
+  const first = await nextId("stock_items", lines.length);
+  await (await stockItems()).insertMany(
+    lines.map((content, i) => ({
+      id: first + i,
+      product_id: productId,
+      content,
+      status: "available" as const,
+      order_id: null,
+      created_at: now,
+      sold_at: null,
+    }))
+  );
   return lines.length;
 }
 
-export function listAvailableStock(productId: string): StockItem[] {
-  getProduct(productId, { includeInactive: true });
-  return all<{ id: number; content: string; created_at: string }>(
-    "SELECT id, content, created_at FROM stock_items WHERE product_id = ? AND status = 'available' ORDER BY id",
-    productId
-  ).map((r) => ({ id: r.id, content: r.content, createdAt: r.created_at }));
+export async function listAvailableStock(productId: string): Promise<StockItem[]> {
+  await getProduct(productId, { includeInactive: true });
+  const rows = await (await stockItems())
+    .find({ product_id: productId, status: "available" }, NO_ID)
+    .sort({ id: 1 })
+    .toArray();
+  return rows.map((r) => ({ id: r.id, content: r.content, createdAt: r.created_at }));
 }
 
-export function deleteStockItems(productId: string, ids: number[]) {
+export async function deleteStockItems(productId: string, ids: number[]) {
   if (!ids.length) throw badRequest("Select at least one item to remove.");
-  tx(() => {
-    for (const id of ids) {
-      run("DELETE FROM stock_items WHERE id = ? AND product_id = ? AND status = 'available'", id, productId);
-    }
-  });
+  await (await stockItems()).deleteMany({ id: { $in: ids }, product_id: productId, status: "available" });
 }
 
 // ---------- categories ----------
 
-export function createCategory(nameIn: unknown): Category[] {
+export async function createCategory(nameIn: unknown): Promise<Category[]> {
   const name = str(nameIn, "Category name", { max: 60 });
-  if (one("SELECT id FROM categories WHERE name = ?", name)) throw conflict("This category already exists.");
-  ensureCategory(name);
+  if (await (await categories()).findOne({ name })) throw conflict("This category already exists.");
+  await ensureCategory(name);
   return listCategories();
 }
 
-export function renameCategory(id: number, nameIn: unknown): Category[] {
+export async function renameCategory(id: number, nameIn: unknown): Promise<Category[]> {
   const name = str(nameIn, "Category name", { max: 60 });
-  const cat = one<{ name: string }>("SELECT name FROM categories WHERE id = ?", id);
+  const cats = await categories();
+  const cat = await cats.findOne({ id });
   if (!cat) throw notFound("Category not found.");
   if (cat.name === name) return listCategories();
-  if (one("SELECT id FROM categories WHERE name = ? AND id <> ?", name, id)) {
+  if (await cats.findOne({ name, id: { $ne: id } })) {
     throw conflict("Another category already uses this name.");
   }
-  tx(() => {
-    run("UPDATE categories SET name = ? WHERE id = ?", name, id);
-    run("UPDATE products SET category = ?, updated_at = ? WHERE category = ?", name, nowIso(), cat.name);
-  });
-  return listCategories();
-}
-
-export function deleteCategory(id: number): Category[] {
-  const cat = one<{ name: string }>("SELECT name FROM categories WHERE id = ?", id);
-  if (!cat) throw notFound("Category not found.");
-  const used = one<{ c: number }>(
-    "SELECT COUNT(*) AS c FROM products WHERE category = ? AND deleted_at IS NULL",
-    cat.name
-  );
-  if (used && used.c > 0) {
-    throw conflict(`"${cat.name}" still has ${used.c} product(s). Move or delete them first.`);
+  try {
+    await cats.updateOne({ id }, { $set: { name } });
+  } catch (err) {
+    if (isDuplicateKey(err)) throw conflict("Another category already uses this name.");
+    throw err;
   }
-  run("DELETE FROM categories WHERE id = ?", id);
+  await (await products()).updateMany({ category: cat.name }, { $set: { category: name, updated_at: nowIso() } });
   return listCategories();
 }
 
-export function reorderCategories(ids: number[]): Category[] {
-  tx(() => ids.forEach((id, idx) => run("UPDATE categories SET sort_order = ? WHERE id = ?", idx, id)));
+export async function deleteCategory(id: number): Promise<Category[]> {
+  const cats = await categories();
+  const cat = await cats.findOne({ id });
+  if (!cat) throw notFound("Category not found.");
+  const used = await (await products()).countDocuments({ category: cat.name, deleted_at: null });
+  if (used > 0) {
+    throw conflict(`"${cat.name}" still has ${used} product(s). Move or delete them first.`);
+  }
+  await cats.deleteOne({ id });
+  return listCategories();
+}
+
+export async function reorderCategories(ids: number[]): Promise<Category[]> {
+  if (ids.length) {
+    await (await categories()).bulkWrite(
+      ids.map((id, idx) => ({ updateOne: { filter: { id }, update: { $set: { sort_order: idx } } } }))
+    );
+  }
   return listCategories();
 }

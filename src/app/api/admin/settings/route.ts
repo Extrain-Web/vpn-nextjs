@@ -5,13 +5,13 @@ import { getSettings, saveSettings, SITE_SETTINGS_TAG } from "@/lib/server/setti
 
 export const GET = route(async () => {
   await requireAdmin();
-  return { settings: getSettings() };
+  return { settings: await getSettings() };
 });
 
 export const PUT = route(async (req) => {
   await requireAdmin();
   const body = await readJson(req);
-  const settings = saveSettings(body);
+  const settings = await saveSettings(body);
   // Page titles are cached with `use cache`; expire them right away.
   revalidateTag(SITE_SETTINGS_TAG, { expire: 0 });
   return { settings };

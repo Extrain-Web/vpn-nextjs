@@ -1,7 +1,6 @@
 import "server-only";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { UPLOADS_DIR } from "./db";
+import { Binary } from "mongodb";
+import { col, nowIso } from "./db";
 import { badRequest } from "./http";
 import { randomToken } from "./password";
 
@@ -24,6 +23,15 @@ const MIME_TO_EXT: Record<string, string> = {
   "image/avif": "avif",
 };
 
+/** Uploaded images are stored in MongoDB (works on any host, no persistent disk needed). */
+interface UploadDoc {
+  name: string;
+  type: string;
+  size: number;
+  data: Binary;
+  created_at: string;
+}
+
 /** Checks the real file signature so renamed non-image files are rejected. */
 function sniff(buf: Buffer): string | null {
   if (buf.length < 12) return null;
@@ -43,8 +51,13 @@ export async function saveImageUpload(file: File): Promise<string> {
   const ext = sniff(buf);
   if (!ext) throw badRequest("This file does not look like a valid image.");
   const name = `${Date.now().toString(36)}-${randomToken(9)}.${ext}`;
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
-  await fs.writeFile(path.join(UPLOADS_DIR, name), buf);
+  await (await col<UploadDoc>("uploads")).insertOne({
+    name,
+    type: UPLOAD_TYPES[ext],
+    size: buf.length,
+    data: new Binary(buf),
+    created_at: nowIso(),
+  });
   return `/uploads/${name}`;
 }
 
@@ -52,11 +65,8 @@ const SAFE_NAME = /^[a-z0-9_-]+\.(png|jpg|jpeg|webp|gif|avif)$/i;
 
 export async function readUpload(name: string): Promise<{ data: Buffer; type: string } | null> {
   if (!SAFE_NAME.test(name)) return null;
-  try {
-    const data = await fs.readFile(path.join(UPLOADS_DIR, name));
-    const ext = name.split(".").pop()!.toLowerCase();
-    return { data, type: UPLOAD_TYPES[ext] ?? "application/octet-stream" };
-  } catch {
-    return null;
-  }
+  const doc = await (await col<UploadDoc>("uploads")).findOne({ name });
+  if (!doc) return null;
+  const ext = name.split(".").pop()!.toLowerCase();
+  return { data: Buffer.from(doc.data.buffer), type: doc.type || UPLOAD_TYPES[ext] || "application/octet-stream" };
 }

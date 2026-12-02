@@ -1,7 +1,7 @@
 import { connection, type NextRequest } from "next/server";
 import { readUpload } from "@/lib/server/uploads";
 
-/** Serves images uploaded from the admin panel (stored in data/uploads). */
+/** Serves images uploaded from the admin panel (stored in MongoDB). */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ name: string }> }) {
   await connection();
   const { name } = await params;

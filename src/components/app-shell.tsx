@@ -15,7 +15,7 @@ import AnnouncementBar from "@/components/announcement-bar";
  */
 export default async function AppShell({ children }: { children: React.ReactNode }) {
   await connection();
-  const [user, site] = [await getCurrentUser(), getPublicSiteData()];
+  const [user, site] = await Promise.all([getCurrentUser(), getPublicSiteData()]);
 
   return (
     <SiteProvider initial={site}>

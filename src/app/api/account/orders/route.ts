@@ -4,7 +4,7 @@ import { listUserOrders, purchaseWithWallet } from "@/lib/server/orders";
 
 export const GET = route(async () => {
   const user = await requireUser();
-  return { orders: listUserOrders(user.id) };
+  return { orders: await listUserOrders(user.id) };
 });
 
 /** Instant checkout with wallet balance. */

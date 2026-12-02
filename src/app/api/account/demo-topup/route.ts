@@ -6,7 +6,7 @@ import { demoTopup } from "@/lib/server/users";
 /** Testing helper: only works while "Demo top-up button" is enabled in Website Settings. */
 export const POST = route(async (req) => {
   const user = await requireUser();
-  if (!getSettings().demoTopupEnabled) throw forbidden("Demo top-up is disabled on this store.");
+  if (!(await getSettings()).demoTopupEnabled) throw forbidden("Demo top-up is disabled on this store.");
   const body = await readJson(req);
-  return { balanceNGN: demoTopup(user, body.amountNGN) };
+  return { balanceNGN: await demoTopup(user, body.amountNGN) };
 });

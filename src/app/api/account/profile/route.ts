@@ -5,5 +5,5 @@ import { updateProfile } from "@/lib/server/users";
 export const PATCH = route(async (req) => {
   const user = await requireUser();
   const body = await readJson(req);
-  return { user: updateProfile(user, body) };
+  return { user: await updateProfile(user, body) };
 });

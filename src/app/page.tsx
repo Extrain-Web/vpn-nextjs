@@ -12,8 +12,8 @@ import { listCategories, listPublicProducts } from "@/lib/server/catalog";
 /** Loads the live catalog from the database on every request. */
 async function HomeProducts() {
   await connection();
-  const products = listPublicProducts();
-  const categories = listCategories().map((c) => c.name);
+  const products = await listPublicProducts();
+  const categories = (await listCategories()).map((c) => c.name);
   return <ProductShowcase initialProducts={products} categories={categories} />;
 }
 

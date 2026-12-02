@@ -6,7 +6,7 @@ import { addStock, deleteStockItems, listAvailableStock, parseStockLines } from 
 export const GET = route<{ id: string }>(async (_req, { params }) => {
   await requireAdmin();
   const { id } = await params;
-  return { items: listAvailableStock(id) };
+  return { items: await listAvailableStock(id) };
 });
 
 /** Bulk upload: one credential per line. */
@@ -14,8 +14,8 @@ export const POST = route<{ id: string }>(async (req, { params }) => {
   await requireAdmin();
   const { id } = await params;
   const body = await readJson(req);
-  const added = addStock(id, parseStockLines(body.lines));
-  return { added, items: listAvailableStock(id) };
+  const added = await addStock(id, parseStockLines(body.lines));
+  return { added, items: await listAvailableStock(id) };
 });
 
 export const DELETE = route<{ id: string }>(async (req, { params }) => {
@@ -23,6 +23,6 @@ export const DELETE = route<{ id: string }>(async (req, { params }) => {
   const { id } = await params;
   const body = await readJson<{ ids?: unknown }>(req);
   const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : [];
-  deleteStockItems(id, ids);
-  return { items: listAvailableStock(id) };
+  await deleteStockItems(id, ids);
+  return { items: await listAvailableStock(id) };
 });

@@ -9,14 +9,14 @@ import { listCategories, listPublicProducts } from "@/lib/server/catalog";
 
 async function CategoriesBadge() {
   await connection();
-  const count = listCategories().length;
+  const count = (await listCategories()).length;
   return <span>{count} {count === 1 ? "category" : "categories"}</span>;
 }
 
 async function ProductsCatalog() {
   await connection();
-  const products = listPublicProducts();
-  const categories = listCategories().map((c) => c.name);
+  const products = await listPublicProducts();
+  const categories = (await listCategories()).map((c) => c.name);
   return <CategoryProductFilter initialProducts={products} categories={categories} />;
 }
 

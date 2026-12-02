@@ -1,5 +1,5 @@
 import "server-only";
-import type { DatabaseSync } from "node:sqlite";
+import type { Db } from "mongodb";
 import { DEFAULT_CONTENT, DEFAULT_SETTINGS } from "@/lib/defaults";
 import { hashPassword, randomCode, randomDigits } from "./password";
 
@@ -7,7 +7,7 @@ import { hashPassword, randomCode, randomDigits } from "./password";
  * Seeds a brand-new database with the store catalog, hero banners, site settings,
  * the administrator account and (optionally) a demo customer with sample activity.
  *
- * Runs only once (guarded by the `seeded_at` settings row). Delete the `data/` folder
+ * Runs only once (guarded by the `seeded_at` settings row). Drop the MongoDB database
  * to start over from these defaults.
  */
 
@@ -431,141 +431,187 @@ function isoMinutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString();
 }
 
-export function seedDatabase(db: DatabaseSync) {
-  const seededQuery = db.prepare("SELECT value FROM settings WHERE key = 'seeded_at'");
-  if (seededQuery.get()) {
-    ensureAdminExists(db);
+/** Inserts a document, ignoring "already exists" errors (another worker got there first). */
+async function insertIgnore(db: Db, name: string, doc: Record<string, unknown>) {
+  try {
+    await db.collection(name).insertOne(doc);
+  } catch (err) {
+    if ((err as { code?: number }).code !== 11000) throw err;
+  }
+}
+
+async function counter(db: Db, name: string, count = 1): Promise<number> {
+  const res = await db
+    .collection<{ _id: string; seq: number }>("counters")
+    .findOneAndUpdate({ _id: name }, { $inc: { seq: count } }, { upsert: true, returnDocument: "after" });
+  return (res?.seq ?? count) - count + 1;
+}
+
+async function isSeeded(db: Db) {
+  return !!(await db.collection("settings").findOne({ key: "seeded_at" }));
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+export async function seedDatabase(db: Db) {
+  if (await isSeeded(db)) {
+    await ensureAdminExists(db);
     return;
   }
 
-  const now = new Date().toISOString();
-  // Take the write lock first, then re-check: another process (e.g. a parallel
-  // `next build` worker) may have seeded the database while we were waiting.
-  db.exec("BEGIN IMMEDIATE");
-  if (seededQuery.get()) {
-    db.exec("COMMIT");
+  // Only one process seeds: whoever creates the lock row. Others wait for it to finish.
+  try {
+    await db.collection("settings").insertOne({ key: "seeding_lock", value: JSON.stringify(nowIso()), updated_at: nowIso() });
+  } catch (err) {
+    if ((err as { code?: number }).code !== 11000) throw err;
+    for (let i = 0; i < 60 && !(await isSeeded(db)); i++) await new Promise((r) => setTimeout(r, 500));
     return;
   }
+
   try {
-    // Settings & content
-    const putSetting = db.prepare(
-      "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)"
-    );
-    putSetting.run("site", JSON.stringify(DEFAULT_SETTINGS), now);
-    putSetting.run("content", JSON.stringify(DEFAULT_CONTENT), now);
+    const now = nowIso();
+    const settings = db.collection("settings");
+    await settings.updateOne({ key: "site" }, { $set: { value: JSON.stringify(DEFAULT_SETTINGS), updated_at: now } }, { upsert: true });
+    await settings.updateOne({ key: "content" }, { $set: { value: JSON.stringify(DEFAULT_CONTENT), updated_at: now } }, { upsert: true });
 
     // Categories
-    const insertCategory = db.prepare(
-      "INSERT OR IGNORE INTO categories (name, sort_order, created_at) VALUES (?, ?, ?)"
-    );
-    SEED_CATEGORIES.forEach((name, idx) => insertCategory.run(name, idx, now));
+    for (const [idx, name] of SEED_CATEGORIES.entries()) {
+      if (await db.collection("categories").findOne({ name })) continue;
+      await insertIgnore(db, "categories", { id: await counter(db, "categories"), name, sort_order: idx, created_at: now });
+    }
 
     // Products + demo inventory
-    const insertProduct = db.prepare(`
-      INSERT INTO products (id, name, category, brand, brand_logo_text, brand_color, brand_logo_url, price_ngn, price_usd,
-        description, rules, is_popular, is_active, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, 1, ?, ?, ?)
-    `);
-    const insertStock = db.prepare(
-      "INSERT INTO stock_items (product_id, content, status, created_at) VALUES (?, ?, 'available', ?)"
-    );
-    SEED_PRODUCTS.forEach((p, idx) => {
-      insertProduct.run(
-        p.id,
-        p.name,
-        p.category,
-        p.brand,
-        p.brandLogoText,
-        p.brandColor,
-        p.priceNGN,
-        p.priceUSD,
-        p.description,
-        JSON.stringify(p.rules),
-        p.isPopular ? 1 : 0,
-        idx,
-        now,
-        now
-      );
-      for (let i = 1; i <= p.stock; i++) insertStock.run(p.id, demoCredential(p, i), now);
-    });
+    for (const [idx, p] of SEED_PRODUCTS.entries()) {
+      await insertIgnore(db, "products", {
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        brand: p.brand,
+        brand_logo_text: p.brandLogoText,
+        brand_color: p.brandColor,
+        brand_logo_url: "",
+        price_ngn: p.priceNGN,
+        price_usd: p.priceUSD,
+        description: p.description,
+        rules: JSON.stringify(p.rules),
+        is_popular: p.isPopular ? 1 : 0,
+        is_active: 1,
+        sort_order: idx,
+        deleted_at: null,
+        created_at: now,
+        updated_at: now,
+      });
+      if (p.stock > 0) {
+        const first = await counter(db, "stock_items", p.stock);
+        await db.collection("stock_items").insertMany(
+          Array.from({ length: p.stock }, (_, i) => ({
+            id: first + i,
+            product_id: p.id,
+            content: demoCredential(p, i + 1),
+            status: "available",
+            order_id: null,
+            created_at: now,
+            sold_at: null,
+          }))
+        );
+      }
+    }
 
     // Hero slides
-    const insertSlide = db.prepare(`
-      INSERT INTO hero_slides (badge_text, badge_icon, title, highlight_text, description, primary_btn_text,
-        primary_btn_href, secondary_btn_text, secondary_btn_href, image_url, stats, is_active, sort_order,
-        created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-    `);
-    SEED_SLIDES.forEach((s, idx) => {
-      insertSlide.run(
-        s.badgeText,
-        s.badgeIcon,
-        s.title,
-        s.highlightText,
-        s.description,
-        s.primaryBtnText,
-        s.primaryBtnHref,
-        s.secondaryBtnText,
-        s.secondaryBtnHref,
-        s.imageUrl,
-        JSON.stringify(s.stats),
-        idx,
-        now,
-        now
-      );
-    });
+    for (const [idx, s] of SEED_SLIDES.entries()) {
+      await db.collection("hero_slides").insertOne({
+        id: await counter(db, "hero_slides"),
+        badge_text: s.badgeText,
+        badge_icon: s.badgeIcon,
+        title: s.title,
+        highlight_text: s.highlightText,
+        description: s.description,
+        primary_btn_text: s.primaryBtnText,
+        primary_btn_href: s.primaryBtnHref,
+        secondary_btn_text: s.secondaryBtnText,
+        secondary_btn_href: s.secondaryBtnHref,
+        image_url: s.imageUrl,
+        stats: JSON.stringify(s.stats),
+        is_active: 1,
+        sort_order: idx,
+        created_at: now,
+        updated_at: now,
+      });
+    }
 
-    ensureAdminExists(db);
+    await ensureAdminExists(db);
 
-    if (process.env.SEED_DEMO_DATA !== "false") seedDemoActivity(db);
+    if (process.env.SEED_DEMO_DATA !== "false") await seedDemoActivity(db);
 
-    putSetting.run("seeded_at", JSON.stringify(now), now);
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
+    await settings.updateOne({ key: "seeded_at" }, { $set: { value: JSON.stringify(now), updated_at: now } }, { upsert: true });
+  } finally {
+    await db.collection("settings").deleteOne({ key: "seeding_lock" });
   }
 }
 
-function ensureAdminExists(db: DatabaseSync) {
-  const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
-  if (admin) return;
-  const now = new Date().toISOString();
+async function ensureAdminExists(db: Db) {
+  const users = db.collection("users");
+  if (await users.findOne({ role: "admin" })) return;
+  const now = nowIso();
   const email = (process.env.ADMIN_EMAIL || "admin@nexvpn.store").trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD || "Admin@12345";
-  const existing = db.prepare("SELECT id FROM users WHERE email = ?").get(email) as { id: number } | undefined;
+  const existing = await users.findOne({ email });
   if (existing) {
-    db.prepare("UPDATE users SET role = 'admin', updated_at = ? WHERE id = ?").run(now, existing.id);
+    await users.updateOne({ id: existing.id }, { $set: { role: "admin", updated_at: now } });
     return;
   }
-  db.prepare(`
-    INSERT INTO users (name, email, phone, password_hash, role, status, balance_ngn, created_at, updated_at)
-    VALUES (?, ?, ?, ?, 'admin', 'active', 0, ?, ?)
-  `).run("Admin Manager", email, "", hashPassword(password), now, now);
+  await insertIgnore(db, "users", {
+    id: await counter(db, "users"),
+    name: "Admin Manager",
+    email,
+    phone: "",
+    password_hash: hashPassword(password),
+    role: "admin",
+    status: "active",
+    balance_ngn: 0,
+    created_at: now,
+    updated_at: now,
+    last_login_at: null,
+  });
 }
 
-function seedDemoActivity(db: DatabaseSync) {
-  const now = new Date().toISOString();
+async function seedDemoActivity(db: Db) {
+  const now = nowIso();
   const email = (process.env.DEMO_USER_EMAIL || "user@example.com").trim().toLowerCase();
   const password = process.env.DEMO_USER_PASSWORD || "User@12345";
-  const exists = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
-  if (exists) return;
+  if (await db.collection("users").findOne({ email })) return;
 
   const startBalance = 25000;
-  const res = db
-    .prepare(`
-      INSERT INTO users (name, email, phone, password_hash, role, status, balance_ngn, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'customer', 'active', ?, ?, ?)
-    `)
-    .run("Demo Customer", email, "+234 809 111 2233", hashPassword(password), startBalance, isoMinutesAgo(60 * 24 * 3), now);
-  const userId = Number(res.lastInsertRowid);
+  const userId = await counter(db, "users");
+  await db.collection("users").insertOne({
+    id: userId,
+    name: "Demo Customer",
+    email,
+    phone: "+234 809 111 2233",
+    password_hash: hashPassword(password),
+    role: "customer",
+    status: "active",
+    balance_ngn: startBalance,
+    created_at: isoMinutesAgo(60 * 24 * 3),
+    updated_at: now,
+    last_login_at: null,
+  });
 
   let balance = startBalance;
-  const addLedger = db.prepare(`
-    INSERT INTO wallet_transactions (user_id, type, amount_ngn, balance_after, reference, note, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-  addLedger.run(userId, "adjustment", startBalance, startBalance, "", "Opening demo balance", isoMinutesAgo(60 * 24 * 3));
+  const addLedger = async (type: string, amount: number, after: number, reference: string, note: string, createdAt: string) =>
+    db.collection("wallet_transactions").insertOne({
+      id: await counter(db, "wallet_transactions"),
+      user_id: userId,
+      type,
+      amount_ngn: amount,
+      balance_after: after,
+      reference,
+      note,
+      created_at: createdAt,
+    });
+  await addLedger("adjustment", startBalance, startBalance, "", "Opening demo balance", isoMinutesAgo(60 * 24 * 3));
 
   // Two delivered sample orders taken from the real inventory
   const sample = [
@@ -573,65 +619,93 @@ function seedDemoActivity(db: DatabaseSync) {
     { productId: "9proxy-10ip", qty: 2, minutesAgo: 120 },
   ];
   for (const s of sample) {
-    const p = db
-      .prepare("SELECT id, name, price_ngn, price_usd FROM products WHERE id = ?")
-      .get(s.productId) as { id: string; name: string; price_ngn: number; price_usd: number } | undefined;
+    const p = await db.collection("products").findOne({ id: s.productId });
     if (!p) continue;
-    const items = db
-      .prepare("SELECT id FROM stock_items WHERE product_id = ? AND status = 'available' ORDER BY id LIMIT ?")
-      .all(p.id, s.qty) as { id: number }[];
+    const items = await db
+      .collection("stock_items")
+      .find({ product_id: p.id, status: "available" })
+      .sort({ id: 1 })
+      .limit(s.qty)
+      .toArray();
     if (items.length < s.qty) continue;
     const orderId = `ORD-${randomDigits(6)}`;
     const total = p.price_ngn * s.qty;
     const createdAt = isoMinutesAgo(s.minutesAgo);
-    db.prepare(`
-      INSERT INTO orders (id, user_id, customer_email, customer_contact, product_id, product_name, quantity,
-        unit_price_ngn, total_ngn, total_usd, payment_method, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Wallet', 'Delivered', ?, ?)
-    `).run(orderId, userId, email, "+234 809 111 2233", p.id, p.name, s.qty, p.price_ngn, total,
-      Math.round(p.price_usd * s.qty * 100) / 100, createdAt, createdAt);
-    for (const it of items) {
-      db.prepare("UPDATE stock_items SET status = 'sold', order_id = ?, sold_at = ? WHERE id = ?").run(orderId, createdAt, it.id);
-    }
+    await db.collection("orders").insertOne({
+      id: orderId,
+      user_id: userId,
+      customer_email: email,
+      customer_contact: "+234 809 111 2233",
+      product_id: p.id,
+      product_name: p.name,
+      quantity: s.qty,
+      unit_price_ngn: p.price_ngn,
+      total_ngn: total,
+      total_usd: Math.round(p.price_usd * s.qty * 100) / 100,
+      payment_method: "Wallet",
+      status: "Delivered",
+      admin_note: "",
+      created_at: createdAt,
+      updated_at: createdAt,
+    });
+    await db
+      .collection("stock_items")
+      .updateMany({ id: { $in: items.map((i) => i.id) } }, { $set: { status: "sold", order_id: orderId, sold_at: createdAt } });
     balance -= total;
-    addLedger.run(userId, "purchase", -total, balance, orderId, p.name, createdAt);
+    await addLedger("purchase", -total, balance, orderId, p.name, createdAt);
   }
-  db.prepare("UPDATE users SET balance_ngn = ? WHERE id = ?").run(balance, userId);
+  await db.collection("users").updateOne({ id: userId }, { $set: { balance_ngn: balance } });
 
-  // Sample deposits
-  db.prepare(`
-    INSERT INTO deposits (id, user_id, customer_email, method, amount_ngn, amount_usd, tx_hash, status, admin_note, created_at, reviewed_at)
-    VALUES (?, ?, ?, 'USDT (TRC-20)', 15500, 10, ?, 'Pending', '', ?, NULL)
-  `).run(`DEP-${randomDigits(5)}`, userId, email, "4c7a6f8b9e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b", isoMinutesAgo(12));
+  // Sample deposit
+  await db.collection("deposits").insertOne({
+    id: `DEP-${randomDigits(5)}`,
+    user_id: userId,
+    customer_email: email,
+    method: "USDT (TRC-20)",
+    amount_ngn: 15500,
+    amount_usd: 10,
+    tx_hash: "4c7a6f8b9e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b",
+    status: "Pending",
+    admin_note: "",
+    created_at: isoMinutesAgo(12),
+    reviewed_at: null,
+  });
 
   // Sample inquiries
-  db.prepare(`
-    INSERT INTO inquiries (id, user_id, source, name, email, handle, order_id, subject, message, status, admin_reply, replied_at, created_at, updated_at)
-    VALUES (?, NULL, 'contact', ?, ?, ?, '', ?, ?, 'Unread', '', NULL, ?, ?)
-  `).run(
-    `QRY-${randomDigits(4)}`,
-    "David Adeleke",
-    "david.rich@gmail.com",
-    "+234 701 444 8899",
-    "Bulk Order / Reseller Wholesale",
-    "Hello, I want to purchase 50 ExpressVPN keys and 100 USA Gmail accounts per week for my marketing firm. Do you offer bulk discounts?",
-    isoMinutesAgo(45),
-    isoMinutesAgo(45)
-  );
-  db.prepare(`
-    INSERT INTO inquiries (id, user_id, source, name, email, handle, order_id, subject, message, status, admin_reply, replied_at, created_at, updated_at)
-    VALUES (?, ?, 'support', ?, ?, ?, '', ?, ?, 'Resolved', ?, ?, ?, ?)
-  `).run(
-    `TKT-${randomDigits(4)}`,
-    userId,
-    "Demo Customer",
-    email,
-    "+234 809 111 2233",
-    "1-Hour Warranty Claim [General]: Other Technical Inquiries",
-    "How do I connect the ExpressVPN account on my iPhone?",
-    "Download ExpressVPN from the App Store, tap Sign In and paste the delivered email & password. Connect to any USA server.",
-    isoMinutesAgo(60 * 20),
-    isoMinutesAgo(60 * 22),
-    isoMinutesAgo(60 * 20)
-  );
+  await db.collection("inquiries").insertMany([
+    {
+      id: `QRY-${randomDigits(4)}`,
+      user_id: null,
+      source: "contact",
+      name: "David Adeleke",
+      email: "david.rich@gmail.com",
+      handle: "+234 701 444 8899",
+      order_id: "",
+      subject: "Bulk Order / Reseller Wholesale",
+      message:
+        "Hello, I want to purchase 50 ExpressVPN keys and 100 USA Gmail accounts per week for my marketing firm. Do you offer bulk discounts?",
+      status: "Unread",
+      admin_reply: "",
+      replied_at: null,
+      created_at: isoMinutesAgo(45),
+      updated_at: isoMinutesAgo(45),
+    },
+    {
+      id: `TKT-${randomDigits(4)}`,
+      user_id: userId,
+      source: "support",
+      name: "Demo Customer",
+      email,
+      handle: "+234 809 111 2233",
+      order_id: "",
+      subject: "1-Hour Warranty Claim [General]: Other Technical Inquiries",
+      message: "How do I connect the ExpressVPN account on my iPhone?",
+      status: "Resolved",
+      admin_reply:
+        "Download ExpressVPN from the App Store, tap Sign In and paste the delivered email & password. Connect to any USA server.",
+      replied_at: isoMinutesAgo(60 * 20),
+      created_at: isoMinutesAgo(60 * 22),
+      updated_at: isoMinutesAgo(60 * 20),
+    },
+  ]);
 }

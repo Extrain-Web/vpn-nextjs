@@ -26,7 +26,7 @@ const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
  * Wraps a route handler:
- * - forces request-time execution (sync SQLite reads must never be prerendered),
+ * - forces request-time execution (database reads must never be prerendered),
  * - blocks cross-site mutation requests (CSRF protection),
  * - converts thrown HttpErrors into JSON error responses,
  * - serialises plain return values as JSON.

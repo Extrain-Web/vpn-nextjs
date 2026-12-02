@@ -1,5 +1,5 @@
 import "server-only";
-import { one, run, nowIso } from "./db";
+import { col, nowIso } from "./db";
 import { DEFAULT_CONTENT, DEFAULT_SETTINGS, ICON_KEYS } from "@/lib/defaults";
 import { badRequest, bool, email, num, oneOf, str, urlOrPath } from "./http";
 import { listSlides } from "./slides";
@@ -8,8 +8,14 @@ import type { IconKey, PublicSiteData, SiteContent, SiteSettings } from "@/lib/t
 /** Cache tag for anything derived from Website Settings with `use cache` (e.g. page metadata). */
 export const SITE_SETTINGS_TAG = "site-settings";
 
-function readJsonSetting<T>(key: string, fallback: T): T {
-  const row = one<{ value: string }>("SELECT value FROM settings WHERE key = ?", key);
+interface SettingRow {
+  key: string;
+  value: string;
+  updated_at: string;
+}
+
+async function readJsonSetting<T>(key: string, fallback: T): Promise<T> {
+  const row = await (await col<SettingRow>("settings")).findOne({ key }, { projection: { _id: 0, value: 1 } });
   if (!row) return fallback;
   try {
     return { ...fallback, ...JSON.parse(row.value) } as T;
@@ -18,12 +24,11 @@ function readJsonSetting<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJsonSetting(key: string, value: unknown) {
-  run(
-    "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-    key,
-    JSON.stringify(value),
-    nowIso()
+async function writeJsonSetting(key: string, value: unknown) {
+  await (await col<SettingRow>("settings")).updateOne(
+    { key },
+    { $set: { value: JSON.stringify(value), updated_at: nowIso() } },
+    { upsert: true }
   );
 }
 
@@ -32,21 +37,22 @@ export function whatsappLinkFor(number: string): string {
   return digits ? `https://wa.me/${digits}` : "https://wa.me/";
 }
 
-export function getSettings(): SiteSettings {
-  const s = readJsonSetting<SiteSettings>("site", DEFAULT_SETTINGS);
+export async function getSettings(): Promise<SiteSettings> {
+  const s = await readJsonSetting<SiteSettings>("site", DEFAULT_SETTINGS);
   return { ...s, whatsappLink: whatsappLinkFor(s.whatsappNumber) };
 }
 
-export function getContent(): SiteContent {
+export async function getContent(): Promise<SiteContent> {
   return readJsonSetting<SiteContent>("content", DEFAULT_CONTENT);
 }
 
-export function getPublicSiteData(): PublicSiteData {
-  return { settings: getSettings(), content: getContent(), slides: listSlides(true) };
+export async function getPublicSiteData(): Promise<PublicSiteData> {
+  const [settings, content, slides] = await Promise.all([getSettings(), getContent(), listSlides(true)]);
+  return { settings, content, slides };
 }
 
-export function saveSettings(input: Record<string, unknown>): SiteSettings {
-  const current = getSettings();
+export async function saveSettings(input: Record<string, unknown>): Promise<SiteSettings> {
+  const current = await getSettings();
   const v = { ...current, ...input };
 
   const next: SiteSettings = {
@@ -78,7 +84,7 @@ export function saveSettings(input: Record<string, unknown>): SiteSettings {
     throw badRequest("Please upload or paste a logo image URL for the custom logo style.");
   }
   next.whatsappLink = whatsappLinkFor(next.whatsappNumber);
-  writeJsonSetting("site", next);
+  await writeJsonSetting("site", next);
   return next;
 }
 
@@ -92,8 +98,8 @@ function icon(value: unknown): IconKey {
   return (ICON_KEYS as readonly string[]).includes(String(value)) ? (value as IconKey) : "check";
 }
 
-export function saveContent(input: Record<string, unknown>): SiteContent {
-  const current = getContent();
+export async function saveContent(input: Record<string, unknown>): Promise<SiteContent> {
+  const current = await getContent();
   const v = { ...current, ...input } as Record<string, unknown>;
   const next: SiteContent = {
     homeFeatures: list(v.homeFeatures, "Home feature cards", 8, (it, i) => ({
@@ -134,6 +140,6 @@ export function saveContent(input: Record<string, unknown>): SiteContent {
     ),
     footerAbout: str(v.footerAbout, "Footer description", { max: 400, optional: true }),
   };
-  writeJsonSetting("content", next);
+  await writeJsonSetting("content", next);
   return next;
 }

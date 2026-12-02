@@ -8,5 +8,5 @@ export const POST = route<{ id: string }>(async (req, { params }) => {
   const { id } = await params;
   const body = await readJson(req);
   const action = oneOf(body.action, "Action", ["approve", "reject"] as const);
-  return { deposit: reviewDeposit(id, action, body.note) };
+  return { deposit: await reviewDeposit(id, action, body.note) };
 });

@@ -4,11 +4,11 @@ import { createProduct, listAllProducts, listCategories } from "@/lib/server/cat
 
 export const GET = route(async () => {
   await requireAdmin();
-  return { products: listAllProducts(), categories: listCategories() };
+  return { products: await listAllProducts(), categories: await listCategories() };
 });
 
 export const POST = route(async (req) => {
   await requireAdmin();
   const body = await readJson(req);
-  return { product: createProduct(body) };
+  return { product: await createProduct(body) };
 });

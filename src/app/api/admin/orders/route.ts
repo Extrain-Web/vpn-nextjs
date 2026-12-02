@@ -4,5 +4,5 @@ import { listAllOrders, orderStats } from "@/lib/server/orders";
 
 export const GET = route(async () => {
   await requireAdmin();
-  return { orders: listAllOrders(), stats: orderStats() };
+  return { orders: await listAllOrders(), stats: await orderStats() };
 });

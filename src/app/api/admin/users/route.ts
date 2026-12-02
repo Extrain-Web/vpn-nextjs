@@ -4,5 +4,5 @@ import { listUsers } from "@/lib/server/users";
 
 export const GET = route(async () => {
   await requireAdmin();
-  return { users: listUsers() };
+  return { users: await listUsers() };
 });

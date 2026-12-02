@@ -7,7 +7,7 @@ export const POST = route(async (req) => {
   const ip = clientIp(req);
   rateLimit(`login:${ip}`, 20, 15 * 60_000);
   rateLimit(`login:${ip}:${String(body.email ?? "").toLowerCase()}`, 8, 15 * 60_000);
-  const user = authenticate(body.email, body.password);
+  const user = await authenticate(body.email, body.password);
   await createSession(
     user.id,
     body.remember === undefined ? true : bool(body.remember),

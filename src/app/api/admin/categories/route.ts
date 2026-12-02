@@ -4,13 +4,13 @@ import { createCategory, listCategories, reorderCategories } from "@/lib/server/
 
 export const GET = route(async () => {
   await requireAdmin();
-  return { categories: listCategories() };
+  return { categories: await listCategories() };
 });
 
 export const POST = route(async (req) => {
   await requireAdmin();
   const body = await readJson(req);
-  return { categories: createCategory(body.name) };
+  return { categories: await createCategory(body.name) };
 });
 
 /** Save a new display order: { ids: number[] } */
@@ -18,5 +18,5 @@ export const PUT = route(async (req) => {
   await requireAdmin();
   const body = await readJson<{ ids?: unknown }>(req);
   const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : [];
-  return { categories: reorderCategories(ids) };
+  return { categories: await reorderCategories(ids) };
 });
