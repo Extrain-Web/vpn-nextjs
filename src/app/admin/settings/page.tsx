@@ -574,6 +574,20 @@ export default function AdminSettingsPage() {
               />
             </div>
 
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Binance Pay ID{" "}
+                <span className="text-[11px] text-slate-400 font-normal">(leave empty to hide Binance Pay)</span>
+              </label>
+              <input
+                type="text"
+                value={siteSettings.binancePayId}
+                onChange={(e) => handleChange("binancePayId", e.target.value)}
+                placeholder="723523803"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:outline-none transition-all"
+              />
+            </div>
+
             {/* BANK TRANSFER DETAILS */}
             <div className="pt-4 border-t border-slate-100 space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
