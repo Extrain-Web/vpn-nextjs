@@ -74,6 +74,7 @@ export async function saveSettings(input: Record<string, unknown>): Promise<Site
     warrantyPolicyText: str(v.warrantyPolicyText, "Warranty policy", { max: 1000, optional: true }),
     usdtTrc20Address: str(v.usdtTrc20Address, "USDT address", { max: 120, optional: true }),
     btcAddress: str(v.btcAddress, "BTC address", { max: 120, optional: true }),
+    binancePayId: str(v.binancePayId, "Binance Pay ID", { max: 40, optional: true }),
     bankName: str(v.bankName, "Bank name", { max: 120, optional: true }),
     bankAccountNumber: str(v.bankAccountNumber, "Account number", { max: 40, optional: true }),
     bankAccountName: str(v.bankAccountName, "Account name", { max: 120, optional: true }),

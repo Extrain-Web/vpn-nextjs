@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     "All purchases come with a strict 1-Hour Replacement Warranty from the exact timestamp of delivery. Test credentials immediately. No password or email changes allowed on shared accounts.",
   usdtTrc20Address: "TQn9Y2khEsLJW1ChVWFMSMeSTow5KaxnSE",
   btcAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+  binancePayId: "",
   bankName: "Guaranty Trust Bank (GTBank)",
   bankAccountNumber: "0123456789",
   bankAccountName: "NexVPN Enterprise Ltd",
