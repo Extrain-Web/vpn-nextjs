@@ -138,7 +138,7 @@ export default function AdminSettingsPage() {
                 required
                 value={siteSettings.siteName}
                 onChange={(e) => handleChange("siteName", e.target.value)}
-                placeholder="NexVPN"
+                placeholder="Vpn Zone Hub"
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-bold focus:outline-none transition-all"
               />
             </div>
@@ -400,7 +400,7 @@ export default function AdminSettingsPage() {
                 type="email"
                 value={siteSettings.supportEmail}
                 onChange={(e) => handleChange("supportEmail", e.target.value)}
-                placeholder="support@nexvpnstore.com"
+                placeholder="support@vpnzonehub.shop"
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 font-mono focus:outline-none transition-all"
               />
             </div>

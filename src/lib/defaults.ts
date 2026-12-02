@@ -2,7 +2,7 @@ import type { SiteContent, SiteSettings } from "@/lib/types";
 
 /** Factory defaults. The live values are stored in the database and edited from the admin panel. */
 export const DEFAULT_SETTINGS: SiteSettings = {
-  siteName: "NexVPN",
+  siteName: "Vpn Zone Hub",
   siteTagline: "Premium VPN Accounts, Residential Proxies & Digital Logs",
   logoSubtitle: "Fast & Secure Network",
   logoType: "icon",
@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   whatsappLink: "https://wa.me/2348123456789",
   telegramChannel: "https://t.me/nexvpn_official",
   telegramGroup: "https://t.me/nexvpn_community",
-  supportEmail: "support@nexvpnstore.com",
+  supportEmail: "support@vpnzonehub.shop",
   announcementEnabled: true,
   announcementText: "Fast 24/7 Delivery Active | All VPNs Come With 1-Hour Replacement Warranty!",
   defaultCurrency: "USD",
@@ -77,7 +77,7 @@ export const DEFAULT_CONTENT: SiteContent = {
     },
   ],
   aboutIntro:
-    "NexVPN is an automated digital inventory provider delivering verified high-speed VPN licenses, private residential proxies, and aged digital assets with instant on-screen credentials.",
+    "Vpn Zone Hub is an automated digital inventory provider delivering verified high-speed VPN licenses, private residential proxies, and aged digital assets with instant on-screen credentials.",
   aboutStats: [
     { value: "50+", label: "Global Server Nodes", icon: "server" },
     { value: "99.9%", label: "Uptime SLA", icon: "shield" },

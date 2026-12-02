@@ -38,7 +38,7 @@ export function compactNgn(amount: number): string {
   return ngn(amount);
 }
 
-/** Splits a brand name into a plain part and a highlighted part: "NexVPN" -> ["Nex", "VPN"]. */
+/** Splits a brand name into a plain part and a highlighted part: "Vpn Zone Hub" -> ["Vpn ", "Zone Hub"]. */
 export function splitBrand(name: string): [string, string] {
   const trimmed = name.trim();
   for (let i = 1; i < trimmed.length; i++) {

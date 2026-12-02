@@ -26,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
     };
   } catch {
     return {
-      title: "VPN Store - Fast & Secure Servers",
+      title: "Vpn Zone Hub - Fast & Secure Servers",
       description: "High speed, secure and premium VPN servers & accounts.",
     };
   }

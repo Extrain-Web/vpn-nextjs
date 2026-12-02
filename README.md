@@ -1,4 +1,4 @@
-# NexVPN Store — Next.js 16 + MongoDB backend
+# Vpn Zone Hub (vpnzonehub.shop) — Next.js 16 + MongoDB backend
 
 A complete digital-account store (VPN accounts, proxies, social/texting accounts) with
 instant auto-delivery, a customer wallet, and a full admin CMS. Everything is dynamic and
