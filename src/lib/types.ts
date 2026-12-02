@@ -170,6 +170,10 @@ export interface Order {
   updatedAt: string;
   credentials: string[];
   replacedCredentials?: string[];
+  /** Internal note, only visible in the admin panel. */
+  adminNote: string;
+  /** Account name of the buyer (null when the account was deleted). */
+  customerName: string | null;
 }
 
 export type DepositMethod = "USDT (TRC-20)" | "Bitcoin (BTC)" | "Direct Bank Transfer";

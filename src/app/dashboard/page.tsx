@@ -2,430 +2,309 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Headphones,
+  KeyRound,
+  Mail,
+  MessageCircle,
+  PackageOpen,
+  Plus,
+  Send,
+  ShieldCheck,
+  Store,
+  Wallet,
+} from "lucide-react";
 import { useCurrency } from "@/context/currency-context";
 import { useAuth } from "@/context/auth-context";
 import { useSite } from "@/context/site-context";
 import { useApi } from "@/hooks/use-api";
 import { api, errorMessage } from "@/lib/api-client";
-import { timeAgo } from "@/lib/format";
-import type { Order } from "@/lib/types";
+import { formatDate, timeAgo, warrantyState } from "@/lib/format";
+import CredentialList from "@/components/dashboard/credential-list";
 import {
-  Wallet,
-  ShoppingBag,
-  Key,
-  Copy,
-  CheckCircle2,
-  Clock,
-  ChevronRight,
-  PlusCircle,
-  ArrowRight,
-  Sparkles,
-  Headphones,
-} from "lucide-react";
+  Card,
+  EmptyState,
+  Notice,
+  OrderStatusBadge,
+  PageHeader,
+  btnPrimary,
+  btnSecondary,
+} from "@/components/ui";
+import type { Inquiry, Order } from "@/lib/types";
 
 export default function CustomerDashboardPage() {
-  const { formatPrice, formatSecondary, currency } = useCurrency();
+  const { formatPrice, formatSecondary } = useCurrency();
   const { user, setBalance } = useAuth();
   const { settings } = useSite();
   const { data, loading } = useApi<{ orders: Order[] }>("/api/account/orders");
+  const { data: ticketData } = useApi<{ tickets: Inquiry[] }>("/api/account/tickets");
   const orders = data?.orders ?? [];
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [demoAdded, setDemoAdded] = useState(false);
-  const [demoError, setDemoError] = useState<string | null>(null);
+  const openTickets = ticketData ? ticketData.tickets.filter((t) => t.status !== "Resolved").length : null;
+  const [toast, setToast] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const balanceNGN = user?.balanceNGN ?? 0;
-  const userName = user?.name ?? "User";
-  const userEmail = user?.email ?? "";
-  const warranty = `${settings.warrantyDurationHours}-Hour`;
+  const firstName = (user?.name ?? "").trim().split(/\s+/)[0] || "there";
+  const hours = settings.warrantyDurationHours;
+  const latest = orders[0] ?? null;
+  const latestWarranty = latest ? warrantyState(latest.createdAt, hours) : null;
+  const delivered = orders.reduce((n, o) => n + o.credentials.length, 0);
 
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(id);
-    setTimeout(() => setCopiedKey(null), 2500);
-  };
-
-  const handleAddDemoFunds = async (amount: number) => {
-    setDemoError(null);
+  const addDemoFunds = async () => {
+    setToast(null);
     try {
-      const res = await api<{ balanceNGN: number }>("/api/account/demo-topup", { body: { amountNGN: amount } });
+      const res = await api<{ balanceNGN: number }>("/api/account/demo-topup", { body: { amountNGN: 10000 } });
       setBalance(res.balanceNGN);
-      setDemoAdded(true);
-      setTimeout(() => setDemoAdded(false), 3000);
+      setToast({ kind: "ok", text: "₦10,000 demo balance added to your wallet." });
     } catch (e) {
-      setDemoError(errorMessage(e));
+      setToast({ kind: "error", text: errorMessage(e) });
     }
   };
 
-  const latestOrder = orders.length > 0 ? orders[0] : null;
-
   const stats = [
     {
-      title: "Store Wallet Balance",
+      label: "Wallet balance",
       value: formatPrice(balanceNGN),
-      subtext: `${formatSecondary(balanceNGN)} available`,
+      sub: formatSecondary(balanceNGN),
       icon: Wallet,
-      color: "bg-emerald-50 text-emerald-600 border-emerald-200",
-      actionText: "+ Deposit",
-      actionHref: "/dashboard/wallet",
+      link: { label: "Add funds", href: "/dashboard/wallet" },
     },
     {
-      title: "Delivered Products",
-      value: !data ? "—" : `${orders.length} ${orders.length === 1 ? "Order" : "Orders"}`,
-      subtext: !data ? "Loading..." : `${orders.reduce((n, o) => n + o.credentials.length, 0)} credentials delivered`,
-      icon: ShoppingBag,
-      color: "bg-blue-50 text-blue-600 border-blue-200",
-      actionText: "View Logins",
-      actionHref: "/dashboard/orders",
+      label: "Orders",
+      value: data ? String(orders.length) : "—",
+      sub: data ? `${delivered} login${delivered === 1 ? "" : "s"} delivered` : "Loading...",
+      icon: KeyRound,
+      link: { label: "View orders", href: "/dashboard/orders" },
     },
     {
-      title: "Replacement Guarantee",
-      value: `${warranty} Policy`,
-      subtext: "Guaranteed replacement",
-      icon: Clock,
-      color: "bg-amber-50 text-amber-600 border-amber-200",
-      actionText: "Warranty Rules",
-      actionHref: "/dashboard/support",
-    },
-    {
-      title: "Support Desk",
-      value: "24/7 Online",
-      subtext: "WhatsApp & Telegram",
+      label: "Open tickets",
+      value: openTickets === null ? "—" : String(openTickets),
+      sub: "Support requests in progress",
       icon: Headphones,
-      color: "bg-purple-50 text-purple-600 border-purple-200",
-      actionText: "Live Chat",
-      actionHref: settings.whatsappLink,
+      link: { label: "Get help", href: "/dashboard/support" },
+    },
+    {
+      label: "Replacement warranty",
+      value: `${hours} hour${hours === 1 ? "" : "s"}`,
+      sub: "From the time of purchase",
+      icon: ShieldCheck,
+      link: { label: "How it works", href: "/dashboard/support" },
     },
   ];
 
   return (
-    <div className="space-y-6 w-full pb-8">
+    <div className="w-full space-y-6 pb-10">
+      <PageHeader
+        title={`Welcome back, ${firstName}`}
+        description="Your orders, logins and wallet in one place."
+        actions={
+          <>
+            {settings.demoTopupEnabled && (
+              <button type="button" onClick={addDemoFunds} className={btnSecondary}>
+                <Plus className="h-4 w-4" />
+                Demo ₦10,000
+              </button>
+            )}
+            <Link href="/products" className={btnPrimary}>
+              <Store className="h-4 w-4" />
+              Shop products
+            </Link>
+          </>
+        }
+      />
 
-      {/* 1. TOP WELCOME & SUMMARY BANNER (SAME STYLE AS ADMIN OVERVIEW) */}
-      <div className="p-4 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold">
-            <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-            <span>Customer Self-Service Portal</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            Welcome back, <span className="text-blue-600">{userName}</span>!
-          </h1>
-          <p className="text-sm text-slate-500 max-w-xl">
-            Account: <strong className="text-slate-800">{userEmail}</strong> • Manage your verified VPN licenses, wallet balance, on-screen credentials, and {warranty.toLowerCase()} warranty replacements.
-          </p>
-        </div>
+      {toast && <Notice kind={toast.kind}>{toast.text}</Notice>}
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {settings.demoTopupEnabled && (
-            <button
-              onClick={() => handleAddDemoFunds(10000)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
-              title="Add ₦10,000 for instant testing"
+      {/* STATS */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map((s) => (
+          <div key={s.label} className="flex flex-col rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-slate-500">{s.label}</span>
+              <s.icon className="h-4 w-4 text-slate-400" />
+            </div>
+            <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-slate-900">{s.value}</div>
+            <div className="mt-0.5 truncate text-xs text-slate-500">{s.sub}</div>
+            <Link
+              href={s.link.href}
+              className="mt-4 inline-flex items-center gap-1 self-start text-sm font-medium text-blue-600 hover:text-blue-700"
             >
-              <PlusCircle className="w-4 h-4 text-emerald-600" />
-              <span>+ ₦10k Demo Balance</span>
-            </button>
-          )}
-
-          <Link
-            href="/products"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all active:scale-95"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Browse VPNs</span>
-          </Link>
-        </div>
+              {s.link.label}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ))}
       </div>
 
-      {/* DEMO FUNDS ALERT TOAST */}
-      {demoAdded && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-between text-xs sm:text-sm font-bold animate-in fade-in duration-200">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>₦10,000 demo funds credited to your wallet balance!</span>
-          </div>
-          <span className="text-xs text-emerald-600 font-semibold">Updated</span>
-        </div>
-      )}
-      {demoError && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-bold">
-          {demoError}
-        </div>
-      )}
-
-      {/* 2. STATS 4-COLUMN CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {stats.map((st, idx) => {
-          const Icon = st.icon;
-          const external = st.actionHref.startsWith("http");
-          return (
-            <div
-              key={idx}
-              className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-3 hover:border-slate-300 transition-colors"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  {st.title}
-                </span>
-                <div className={`p-2 rounded-xl ${st.color} border shrink-0`}>
-                  <Icon className="w-4 h-4" />
-                </div>
-              </div>
-
-              <div>
-                <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  {st.value}
-                </div>
-                <div className="text-xs text-slate-400 mt-0.5 truncate">
-                  {st.subtext}
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100">
-                <Link
-                  href={st.actionHref}
-                  target={external ? "_blank" : undefined}
-                  rel={external ? "noreferrer" : undefined}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700"
-                >
-                  <span>{st.actionText}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+        <div className="space-y-6 xl:col-span-8">
+          {/* LATEST ORDER */}
+          <Card
+            title="Latest order"
+            description={latest ? `${latest.id} · ${timeAgo(latest.createdAt)}` : undefined}
+            actions={
+              latest && (
+                <Link href="/dashboard/orders" className="text-sm font-medium text-blue-600 hover:text-blue-700">
+                  All orders
                 </Link>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* 3. LATEST DELIVERED CREDENTIALS (HERO CARD) */}
-      {latestOrder && (
-        <div className="bg-slate-900 rounded-3xl p-5 sm:p-7 text-white shadow-xl relative overflow-hidden space-y-4">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3.5 relative z-10">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-bold border border-blue-400/30">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Latest Purchased Account Details</span>
-              </div>
-              <h2 className="text-base sm:text-lg font-black text-white tracking-tight">
-                {latestOrder.productName}
-              </h2>
-              <div className="text-xs text-slate-400 flex flex-wrap items-center gap-2">
-                <span>Order: <strong className="text-slate-200">{latestOrder.id}</strong></span>
-                <span>•</span>
-                <span>Delivered {timeAgo(latestOrder.createdAt)}</span>
-                <span>•</span>
-                <span className="text-emerald-400 font-bold">{formatPrice(latestOrder.totalNGN, latestOrder.totalUSD)}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{latestOrder.status === "Refunded" ? "Refunded" : "Delivered Active"}</span>
-              </span>
-            </div>
-          </div>
-
-          {/* CREDENTIALS BOX */}
-          <div className="space-y-2 relative z-10">
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
-              <Key className="w-4 h-4 text-blue-400" />
-              <span>Delivered Credentials (1-Click Copy)</span>
-            </div>
-
-            {latestOrder.credentials.map((cred, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between gap-3 p-3.5 bg-slate-800/90 rounded-2xl border border-slate-700 font-mono text-xs sm:text-sm"
-              >
-                <span className="text-emerald-400 select-all truncate">{cred}</span>
-                <button
-                  onClick={() => handleCopy(cred, `dash-${idx}`)}
-                  className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-sans font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                >
-                  {copiedKey === `dash-${idx}` ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
-                      <span>Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {/* BOTTOM ACTIONS */}
-          <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs relative z-10">
-            <div className="flex items-center gap-2 text-amber-300">
-              <Clock className="w-4 h-4 text-amber-400" />
-              <span>{warranty} Replacement Warranty Active. Test credentials immediately.</span>
-            </div>
-
-            <Link
-              href="/dashboard/orders"
-              className="inline-flex items-center gap-1.5 font-bold text-blue-400 hover:text-blue-300 transition-colors"
-            >
-              <span>View All Order History</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {/* 4. QUICK SHORTCUTS 4-GRID */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {[
-          {
-            title: "Browse Products",
-            desc: "Shop NordVPN, ExpressVPN & USA Logs",
-            href: "/products",
-            icon: ShoppingBag,
-            color: "text-blue-600 bg-blue-50 border-blue-200",
-          },
-          {
-            title: "Fund Wallet",
-            desc: "Deposit NGN or USDT via Blockchain",
-            href: "/dashboard/wallet",
-            icon: Wallet,
-            color: "text-emerald-600 bg-emerald-50 border-emerald-200",
-          },
-          {
-            title: "Delivered Orders",
-            desc: "Access credentials & keys anytime",
-            href: "/dashboard/orders",
-            icon: Key,
-            color: "text-purple-600 bg-purple-50 border-purple-200",
-          },
-          {
-            title: "Support Desk",
-            desc: `${warranty} warranty replacement support`,
-            href: "/dashboard/support",
-            icon: Headphones,
-            color: "text-amber-600 bg-amber-50 border-amber-200",
-          },
-        ].map((card, idx) => {
-          const Icon = card.icon;
-          return (
-            <Link
-              key={idx}
-              href={card.href}
-              className="p-4 bg-white hover:bg-slate-50 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all group flex items-start gap-3.5"
-            >
-              <div
-                className={`w-10 h-10 rounded-xl ${card.color} border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform`}
-              >
-                <Icon className="w-5 h-5" />
-              </div>
-              <div className="overflow-hidden">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                  {card.title}
-                </h4>
-                <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
-                  {card.desc}
-                </p>
-              </div>
-            </Link>
-          );
-        })}
-      </div>
-
-      {/* 5. RECENT PURCHASES TABLE */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">
-              Recent Purchases & Logins
-            </h3>
-            <p className="text-xs text-slate-500">
-              Your recent transactions and delivered digital products.
-            </p>
-          </div>
-          <Link
-            href="/dashboard/orders"
-            className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+              )
+            }
+            bodyClassName={latest ? "p-5" : ""}
           >
-            <span>See All Orders</span>
-            <ChevronRight className="w-4 h-4" />
-          </Link>
+            {!latest ? (
+              loading && !data ? (
+                <div className="px-5 py-12 text-center text-sm text-slate-400">Loading...</div>
+              ) : (
+                <EmptyState
+                  icon={PackageOpen}
+                  title="No orders yet"
+                  description="Logins you buy appear here the moment payment goes through."
+                  action={
+                    <Link href="/products" className={btnPrimary}>
+                      Browse products
+                    </Link>
+                  }
+                />
+              )
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-slate-900">{latest.productName}</h3>
+                    <p className="mt-0.5 text-sm text-slate-500">
+                      Qty {latest.quantity} · {formatPrice(latest.totalNGN, latest.totalUSD)}
+                    </p>
+                  </div>
+                  <OrderStatusBadge status={latest.status} />
+                </div>
+                <CredentialList items={latest.credentials} />
+                {latest.status !== "Refunded" && latestWarranty && (
+                  <p className="text-sm text-slate-500">
+                    {latestWarranty.active ? (
+                      <>
+                        Something wrong with a login? You can request a replacement for the next{" "}
+                        <span className="font-medium text-slate-900">{latestWarranty.left}</span>.{" "}
+                        <Link
+                          href={`/dashboard/support?orderId=${encodeURIComponent(latest.id)}`}
+                          className="font-medium text-blue-600 hover:text-blue-700"
+                        >
+                          Report a problem
+                        </Link>
+                      </>
+                    ) : (
+                      "The replacement warranty for this order has ended."
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
+          </Card>
+
+          {/* RECENT ORDERS */}
+          {orders.length > 1 && (
+            <Card title="Recent orders" bodyClassName="">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs font-medium text-slate-500">
+                    <tr>
+                      <th className="px-5 py-2.5 font-medium">Order</th>
+                      <th className="px-5 py-2.5 font-medium">Product</th>
+                      <th className="px-5 py-2.5 text-right font-medium">Total</th>
+                      <th className="px-5 py-2.5 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {orders.slice(0, 5).map((o) => (
+                      <tr key={o.id} className="hover:bg-slate-50/70">
+                        <td className="whitespace-nowrap px-5 py-3">
+                          <div className="font-mono font-semibold text-slate-900">{o.id}</div>
+                          <div className="text-xs text-slate-500">{timeAgo(o.createdAt)}</div>
+                        </td>
+                        <td className="w-full max-w-0 px-5 py-3">
+                          <div className="truncate text-slate-900" title={o.productName}>
+                            {o.productName}
+                          </div>
+                          <div className="text-xs text-slate-500">Qty {o.quantity}</div>
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums text-slate-900">
+                          {formatPrice(o.totalNGN, o.totalUSD)}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-3">
+                          <OrderStatusBadge status={o.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[580px]">
-            <thead>
-              <tr className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                <th className="py-3 px-4 sm:px-6">Order ID</th>
-                <th className="py-3 px-4 sm:px-6">Product</th>
-                <th className="py-3 px-4 sm:px-6">Price ({currency})</th>
-                <th className="py-3 px-4 sm:px-6">Delivered Credential</th>
-                <th className="py-3 px-4 sm:px-6 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-              {loading && orders.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-xs text-slate-400">Loading your orders...</td>
-                </tr>
-              )}
-              {!loading && orders.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
-                    No purchases yet.{" "}
-                    <Link href="/products" className="font-bold text-blue-600 hover:underline">
-                      Browse products →
-                    </Link>
-                  </td>
-                </tr>
-              )}
-              {orders.slice(0, 4).map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3.5 px-4 sm:px-6 font-mono font-bold text-blue-600">
-                    {item.id}
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 font-semibold text-slate-900">
-                    {item.productName}
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 font-bold text-slate-900">
-                    {formatPrice(item.totalNGN, item.totalUSD)}
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 font-mono text-xs text-slate-600 truncate max-w-[200px]">
-                    {item.credentials[0] || "Delivered"}
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 text-right">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
-                        item.status === "Delivered"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : item.status === "Refunded"
-                          ? "bg-rose-50 text-rose-700 border border-rose-200"
-                          : "bg-purple-50 text-purple-700 border border-purple-200"
-                      }`}
+        <div className="space-y-6 xl:col-span-4">
+          {/* ACCOUNT */}
+          <Card
+            title="Account"
+            actions={
+              <Link href="/dashboard/profile" className="text-sm font-medium text-blue-600 hover:text-blue-700">
+                Edit
+              </Link>
+            }
+          >
+            <dl className="space-y-3 text-sm">
+              <div>
+                <dt className="text-slate-500">Name</dt>
+                <dd className="font-medium text-slate-900">{user?.name}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Email</dt>
+                <dd className="break-all font-medium text-slate-900">{user?.email}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Member since</dt>
+                <dd className="font-medium text-slate-900">{formatDate(user?.createdAt)}</dd>
+              </div>
+            </dl>
+          </Card>
+
+          {/* HELP */}
+          <Card title="Need help?" description="Our team replies around the clock." bodyClassName="p-2">
+            <ul>
+              {[
+                { label: "WhatsApp", detail: "Chat with support", href: settings.whatsappLink, icon: MessageCircle },
+                { label: "Telegram", detail: "Updates and stock drops", href: settings.telegramChannel, icon: Send },
+                {
+                  label: "Email",
+                  detail: settings.supportEmail,
+                  href: settings.supportEmail ? `mailto:${settings.supportEmail}` : "",
+                  icon: Mail,
+                },
+              ]
+                .filter((c) => c.href)
+                .map((c) => (
+                  <li key={c.label}>
+                    <a
+                      href={c.href}
+                      target={c.href.startsWith("http") ? "_blank" : undefined}
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-3 rounded-md px-3 py-2.5 transition-colors hover:bg-slate-50"
                     >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          item.status === "Delivered"
-                            ? "bg-emerald-500"
-                            : item.status === "Refunded"
-                            ? "bg-rose-500"
-                            : "bg-purple-500"
-                        }`}
-                      />
-                      <span>{item.status}</span>
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-500">
+                        <c.icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-slate-900">{c.label}</span>
+                        <span className="block truncate text-xs text-slate-500">{c.detail}</span>
+                      </span>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    </a>
+                  </li>
+                ))}
+            </ul>
+          </Card>
         </div>
       </div>
-
     </div>
   );
 }

@@ -5,10 +5,10 @@ import { useSite } from "@/context/site-context";
 import { siteIcon } from "@/components/site-icons";
 
 const CARD_COLORS = [
-  "text-amber-500 bg-amber-50 border-amber-200/60",
-  "text-blue-600 bg-blue-50 border-blue-200/60",
-  "text-emerald-600 bg-emerald-50 border-emerald-200/60",
-  "text-purple-600 bg-purple-50 border-purple-200/60",
+  "text-amber-600 bg-amber-50 border-amber-100",
+  "text-blue-600 bg-blue-50 border-blue-100",
+  "text-emerald-600 bg-emerald-50 border-emerald-100",
+  "text-purple-600 bg-purple-50 border-purple-100",
 ];
 
 /** The feature cards under the hero banner (edited in Admin → Pages & Content). */
@@ -17,7 +17,7 @@ export default function HomeFeatures() {
   if (!content.homeFeatures.length) return null;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-4">
+    <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-20 pt-8 sm:pt-10">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         {content.homeFeatures.map((item, idx) => {
           const Icon = siteIcon(item.icon);
@@ -25,18 +25,18 @@ export default function HomeFeatures() {
           return (
             <div
               key={idx}
-              className="group p-5 sm:p-6 bg-white hover:bg-white border border-slate-200/90 hover:border-blue-300 rounded-2xl shadow-xs hover:shadow-lg hover:-translate-y-1 transition-all duration-300 flex items-center gap-4"
+              className="p-5 bg-white border border-slate-200 rounded-lg flex items-center gap-4"
             >
               <div
-                className={`w-12 h-12 rounded-2xl ${color} border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform`}
+                className={`w-11 h-11 rounded-md ${color} border flex items-center justify-center shrink-0`}
               >
-                <Icon className="w-6 h-6" />
+                <Icon className="w-5 h-5" />
               </div>
               <div className="overflow-hidden">
-                <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                <h3 className="text-[15px] font-semibold text-slate-900">
                   {item.title}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">
+                <p className="text-sm text-slate-500 mt-0.5 line-clamp-1">
                   {item.desc}
                 </p>
               </div>

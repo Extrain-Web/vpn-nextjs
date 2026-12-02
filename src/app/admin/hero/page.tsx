@@ -16,6 +16,7 @@ import {
   Plus,
   Trash2,
   AlertCircle,
+  Lightbulb,
 } from "lucide-react";
 import { useApi } from "@/hooks/use-api";
 import { api, errorMessage } from "@/lib/api-client";
@@ -365,7 +366,7 @@ export default function AdminHeroCMSPage() {
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-700">
-                  Gradient Highlight Text *
+                  Highlight Text (colored) *
                 </label>
                 <input
                   type="text"
@@ -485,7 +486,7 @@ export default function AdminHeroCMSPage() {
                 <Save className="w-4 h-4" />
                 <span>{saving ? "Saving..." : isNew ? `Create Slide #${slideNumber}` : `Save Slide #${slideNumber} Changes`}</span>
               </button>
-              <span className="text-xs text-slate-400">Instantly previewed on right ➔</span>
+              <span className="text-xs text-slate-400 inline-flex items-center gap-1">Instantly previewed on the right <ArrowRight className="w-3.5 h-3.5 inline-block align-[-2px]" /></span>
             </div>
           </form>
 
@@ -574,7 +575,7 @@ export default function AdminHeroCMSPage() {
             </div>
 
             <div className="p-4 bg-white rounded-2xl border border-slate-200 text-xs text-slate-500 leading-relaxed">
-              💡 <strong>Admin Note:</strong> Slides are saved in the store database and shown on the homepage in the order of the tabs above. Hidden slides stay saved but are not shown to visitors. Uploaded images are stored locally in the <code>data/uploads</code> folder.
+              <Lightbulb className="w-4 h-4 text-amber-500 inline-block align-[-3px] mr-1" /><strong>Admin Note:</strong> Slides are saved in the store database and shown on the homepage in the order of the tabs above. Hidden slides stay saved but are not shown to visitors. Uploaded images are stored locally in the <code>data/uploads</code> folder.
             </div>
           </div>
 

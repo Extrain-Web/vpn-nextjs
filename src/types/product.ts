@@ -6,6 +6,7 @@ export interface Product {
   brand: string;
   brandLogoText: string;
   brandColor: string;
+  brandLogoUrl?: string;
   stock: number;
   priceNGN: number;
   priceUSD: number;

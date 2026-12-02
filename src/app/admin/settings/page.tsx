@@ -319,7 +319,7 @@ export default function AdminSettingsPage() {
                 type="text"
                 value={siteSettings.announcementText}
                 onChange={(e) => handleChange("announcementText", e.target.value)}
-                placeholder="e.g. ⚡ Fast 24/7 Delivery Active | All VPNs Come With 1-Hour Warranty!"
+                placeholder="e.g. Fast 24/7 Delivery Active | All VPNs Come With 1-Hour Warranty!"
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl text-xs sm:text-sm text-slate-900 focus:outline-none transition-all font-medium"
               />
             </div>

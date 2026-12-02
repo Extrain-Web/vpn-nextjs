@@ -61,3 +61,15 @@ export function whatsappHref(number: string, text?: string): string {
 export function isOptimizableImage(src: string): boolean {
   return src.startsWith("https://images.unsplash.com/");
 }
+
+/** Whether the replacement warranty of an order is still running, and how long is left. */
+export function warrantyState(createdAt: string, hours: number): { active: boolean; left: string } {
+  const end = new Date(createdAt).getTime() + hours * 3_600_000;
+  const ms = end - Date.now();
+  if (!Number.isFinite(ms) || ms <= 0) return { active: false, left: "" };
+  const mins = Math.ceil(ms / 60_000);
+  if (mins < 60) return { active: true, left: `${mins} min` };
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return { active: true, left: m ? `${h}h ${m}m` : `${h}h` };
+}

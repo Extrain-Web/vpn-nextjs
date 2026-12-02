@@ -1,549 +1,334 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
+import { Bitcoin, Building2, Check, Coins, Copy, Plus, ReceiptText, Send } from "lucide-react";
 import { useCurrency } from "@/context/currency-context";
 import { useAuth } from "@/context/auth-context";
 import { useSite } from "@/context/site-context";
 import { useApi } from "@/hooks/use-api";
 import { api, errorMessage } from "@/lib/api-client";
-import { timeAgo } from "@/lib/format";
-import type { Deposit, DepositMethod } from "@/lib/types";
+import { formatDateTime } from "@/lib/format";
 import {
-  Wallet,
-  Copy,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  ChevronRight,
-  DollarSign,
-  Building2,
-  PlusCircle,
-  Send,
-  ShoppingBag,
-} from "lucide-react";
+  Badge,
+  Card,
+  EmptyState,
+  Field,
+  Notice,
+  PageHeader,
+  btnPrimary,
+  btnSecondary,
+  inputCls,
+} from "@/components/ui";
+import type { Deposit, DepositMethod, DepositStatus } from "@/lib/types";
+
+const DEPOSIT_TONE: Record<DepositStatus, "green" | "amber" | "red"> = {
+  Approved: "green",
+  Pending: "amber",
+  Rejected: "red",
+};
+
+function CopyValue({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div>
+      <div className="mb-1.5 text-sm font-medium text-slate-700">{label}</div>
+      <div className="flex items-stretch gap-2">
+        <div
+          className={`flex min-h-10 min-w-0 flex-1 items-center rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 ${
+            mono ? "break-all font-mono text-[13px]" : "font-medium"
+          }`}
+        >
+          {value}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard.writeText(value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1800);
+          }}
+          className={`${btnSecondary} shrink-0 px-3`}
+        >
+          {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function CustomerDashboardWalletPage() {
-  const { formatPrice, formatSecondary, currency, usdRate } = useCurrency();
+  const { formatPrice, formatSecondary, usdRate } = useCurrency();
   const { user, setBalance } = useAuth();
   const { settings } = useSite();
   const balanceNGN = user?.balanceNGN ?? 0;
   const { data, setData, loading } = useApi<{ deposits: Deposit[] }>("/api/account/deposits");
   const deposits = data?.deposits ?? [];
-  const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [selectedMethod, setSelectedMethod] = useState<DepositMethod>("USDT (TRC-20)");
-  const [depositAmountNGN, setDepositAmountNGN] = useState<number>(Math.max(15500, settings.minDepositNGN));
-  const [txHash, setTxHash] = useState<string>("");
-  const [customerEmail, setCustomerEmail] = useState<string>(user?.email ?? "");
-  const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
+
+  const methods = (
+    [
+      { id: "USDT (TRC-20)", label: "USDT TRC-20", icon: Coins, enabled: !!settings.usdtTrc20Address },
+      { id: "Bitcoin (BTC)", label: "Bitcoin", icon: Bitcoin, enabled: !!settings.btcAddress },
+      { id: "Direct Bank Transfer", label: "Bank transfer", icon: Building2, enabled: !!settings.bankAccountNumber },
+    ] as const
+  ).filter((m) => m.enabled);
+
+  const [chosenMethod, setMethod] = useState<DepositMethod | null>(null);
+  const method: DepositMethod | undefined = chosenMethod ?? methods[0]?.id;
+  const [amount, setAmount] = useState(String(Math.max(15500, settings.minDepositNGN)));
+  const [txHash, setTxHash] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const amountNGN = parseFloat(amount) || 0;
 
-  const USD_RATE = usdRate; // 1 USD = X NGN (Admin → Website Settings)
-
-  // Wallet and deposit configurations (managed in Admin → Website Settings)
-  const cryptoWallets = {
-    usdtTrc20: settings.usdtTrc20Address,
-    btcAddress: settings.btcAddress,
-    bankName: settings.bankName,
-    accountNumber: settings.bankAccountNumber,
-    accountName: settings.bankAccountName,
-  };
-
-  const handleCopy = (text: string, fieldKey: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(fieldKey);
-    setTimeout(() => setCopiedField(null), 2000);
-  };
-
-  const handleAddDemoFunds = async (amount: number) => {
+  const addDemoFunds = async () => {
+    setNotice(null);
     try {
-      const res = await api<{ balanceNGN: number }>("/api/account/demo-topup", { body: { amountNGN: amount } });
+      const res = await api<{ balanceNGN: number }>("/api/account/demo-topup", { body: { amountNGN: 10000 } });
       setBalance(res.balanceNGN);
+      setNotice({ kind: "ok", text: "₦10,000 demo balance added to your wallet." });
     } catch (e) {
-      setFormError(errorMessage(e));
+      setNotice({ kind: "error", text: errorMessage(e) });
     }
   };
 
-  const handleSubmitDepositProof = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
+    if (!method) return;
+    setNotice(null);
     if (!txHash.trim()) {
-      setFormError("Please enter your Transaction Hash or Transfer Reference.");
+      setNotice({ kind: "error", text: "Enter the transaction hash or bank transfer reference." });
       return;
     }
     setSubmitting(true);
     try {
       const res = await api<{ deposit: Deposit }>("/api/account/deposits", {
-        body: { method: selectedMethod, amountNGN: depositAmountNGN, txHash: txHash.trim(), email: customerEmail },
+        body: { method, amountNGN, txHash: txHash.trim(), email: user?.email ?? "" },
       });
       setData({ deposits: [res.deposit, ...deposits] });
-      setSubmitSuccess(true);
       setTxHash("");
-      setTimeout(() => setSubmitSuccess(false), 5000);
+      setNotice({ kind: "ok", text: "Deposit submitted. We'll credit your wallet as soon as it's confirmed." });
     } catch (err) {
-      setFormError(errorMessage(err));
+      setNotice({ kind: "error", text: errorMessage(err) });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6 w-full pb-8">
-      {/* 1. TOP HEADER & DEMO FUNDS */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold mb-1">
-            <Wallet className="w-3.5 h-3.5" />
-            <span>Store Wallet System</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            Customer Wallet & Deposits
-          </h1>
-          <p className="text-sm text-slate-500 max-w-xl mt-1">
-            Fund your store wallet via USDT TRC-20, Bitcoin, or Bank Transfer for instant 0-second checkouts.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {settings.demoTopupEnabled && (
-            <button
-              onClick={() => handleAddDemoFunds(10000)}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs sm:text-sm transition-all cursor-pointer"
-              title="Add instant simulated demo funds"
-            >
-              <PlusCircle className="w-4 h-4 text-emerald-600" />
-              <span>+ Add Demo ₦10,000</span>
+    <div className="w-full space-y-6 pb-10">
+      <PageHeader
+        title="Wallet"
+        description="Top up once and pay for every order instantly from your balance."
+        actions={
+          settings.demoTopupEnabled && (
+            <button type="button" onClick={addDemoFunds} className={btnSecondary}>
+              <Plus className="h-4 w-4" />
+              Demo ₦10,000
             </button>
+          )
+        }
+      />
+
+      {notice && <Notice kind={notice.kind}>{notice.text}</Notice>}
+
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+        {/* ADD FUNDS */}
+        <Card
+          className="xl:col-span-8"
+          title="Add funds"
+          description="Send the payment first, then submit its reference so we can credit your wallet."
+        >
+          {methods.length === 0 ? (
+            <p className="text-sm text-slate-500">Deposits are not available right now. Please contact support.</p>
+          ) : (
+            <form onSubmit={submit} className="space-y-6">
+              <div>
+                <div className="mb-2 text-sm font-medium text-slate-700">1. Payment method</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {methods.map((m) => {
+                    const active = method === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setMethod(m.id)}
+                        className={`flex h-11 items-center gap-2.5 rounded-md border px-3 text-sm font-medium transition-colors ${
+                          active
+                            ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <m.icon className={`h-4 w-4 ${active ? "text-blue-600" : "text-slate-400"}`} />
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-sm font-medium text-slate-700">2. Send the payment</div>
+                <div className="space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4">
+                  {method === "USDT (TRC-20)" && (
+                    <>
+                      <CopyValue label="USDT address (TRON / TRC-20)" value={settings.usdtTrc20Address} />
+                      <Notice kind="warn">
+                        Send USDT on the <strong>TRC-20</strong> network only. Funds sent on any other network are lost.
+                      </Notice>
+                    </>
+                  )}
+                  {method === "Bitcoin (BTC)" && (
+                    <>
+                      <CopyValue label="Bitcoin address" value={settings.btcAddress} />
+                      <Notice kind="warn">Send native BTC only. Credit happens after 1–2 network confirmations.</Notice>
+                    </>
+                  )}
+                  {method === "Direct Bank Transfer" && (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      <CopyValue label="Bank" value={settings.bankName} mono={false} />
+                      <CopyValue label="Account number" value={settings.bankAccountNumber} />
+                      <CopyValue label="Account name" value={settings.bankAccountName} mono={false} />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-sm font-medium text-slate-700">3. Confirm your deposit</div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field
+                    label="Amount (NGN)"
+                    required
+                    hint={
+                      <>
+                        ≈ ${(amountNGN / usdRate).toFixed(2)}
+                        {settings.minDepositNGN > 0 && ` · Minimum ₦${settings.minDepositNGN.toLocaleString()}`}
+                      </>
+                    }
+                  >
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">₦</span>
+                      <input
+                        type="number"
+                        required
+                        min={settings.minDepositNGN || 1}
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        className={`${inputCls} pl-7 tabular-nums`}
+                      />
+                    </div>
+                  </Field>
+                  <Field label="Transaction hash / reference" required hint={`Credited to ${user?.email}`}>
+                    <input
+                      type="text"
+                      required
+                      value={txHash}
+                      onChange={(e) => setTxHash(e.target.value)}
+                      placeholder="Paste the TxID or bank reference"
+                      className={`${inputCls} font-mono text-[13px]`}
+                    />
+                  </Field>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end border-t border-slate-100 pt-5">
+                <button type="submit" disabled={submitting} className={btnPrimary}>
+                  <Send className="h-4 w-4" />
+                  {submitting ? "Submitting..." : "Submit deposit"}
+                </button>
+              </div>
+            </form>
           )}
+        </Card>
 
-          <Link
-            href="/products"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all active:scale-95"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Buy VPNs</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* 2. WALLET BALANCE CARD + QUICK STEPS */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        {/* Available Balance Box */}
-        <div className="lg:col-span-2 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden flex flex-col justify-between min-h-[220px]">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="flex items-center justify-between relative z-10">
-            <div className="flex items-center gap-2 text-xs font-bold text-blue-300 uppercase tracking-wider">
-              <Wallet className="w-4 h-4" />
-              <span>Available Store Balance</span>
-            </div>
-            <span className="text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2.5 py-1 rounded-full">
-              Active & Ready
-            </span>
-          </div>
-
-          <div className="my-4 relative z-10">
-            <div className="text-3xl sm:text-5xl font-black text-white tracking-tight">
+        <div className="space-y-6 xl:col-span-4">
+          {/* BALANCE */}
+          <Card>
+            <div className="text-sm text-slate-500">Available balance</div>
+            <div className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-slate-900">
               {formatPrice(balanceNGN)}
             </div>
-            <div className="text-xs sm:text-sm text-slate-300 mt-1 flex items-center gap-2">
-              <span>≈ {formatSecondary(balanceNGN)}</span>
-              <span className="text-slate-500">(@ 1 USD = ₦{USD_RATE.toLocaleString()})</span>
+            <div className="mt-0.5 text-sm text-slate-500">≈ {formatSecondary(balanceNGN)}</div>
+            <div className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+              Exchange rate: 1 USD = ₦{usdRate.toLocaleString()}
             </div>
-          </div>
+          </Card>
 
-          <div className="pt-3 border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400 relative z-10">
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>Instant 0-second auto deduction at checkout</span>
-            </div>
-            <Link
-              href="/products"
-              className="inline-flex items-center gap-1.5 font-bold text-blue-300 hover:text-white"
-            >
-              <span>Buy VPN Products</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
-
-        {/* How to add funds guide */}
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
-              <Clock className="w-4 h-4 text-blue-600" />
-              <span>How to Add Funds</span>
-            </div>
-            <h3 className="text-base font-bold text-slate-900">
-              3 Simple Steps to Fund
-            </h3>
-            <ol className="text-xs text-slate-600 space-y-2 list-decimal list-inside font-medium">
-              <li>Select payment method (USDT TRC-20, BTC, or Bank).</li>
-              <li>Transfer exact amount to the provided store address.</li>
-              <li>Paste your Transaction Hash / Reference below for approval.</li>
-            </ol>
-          </div>
-
-          <div className="mt-4 p-3 bg-blue-50/70 border border-blue-200 rounded-xl text-xs text-blue-700 flex items-center gap-2">
-            <Clock className="w-4 h-4 shrink-0 text-blue-600" />
-            <span>Admin approval typically takes 5 to 15 minutes.</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. PAYMENT METHOD SELECTION & DEPOSIT DETAILS */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-7 shadow-xs space-y-6">
-        <div>
-          <h3 className="text-base sm:text-lg font-black text-slate-900">
-            Select Deposit Method
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Choose your preferred payment gateway to view official transfer details.
-          </p>
-        </div>
-
-        {/* Tab Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {(["USDT (TRC-20)", "Bitcoin (BTC)", "Direct Bank Transfer"] as const)
-            .filter((m) =>
-              m === "USDT (TRC-20)"
-                ? !!cryptoWallets.usdtTrc20
-                : m === "Bitcoin (BTC)"
-                ? !!cryptoWallets.btcAddress
-                : !!cryptoWallets.accountNumber
-            )
-            .map(
-            (method) => (
-              <button
-                key={method}
-                type="button"
-                onClick={() => setSelectedMethod(method)}
-                className={`py-3 px-4 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                  selectedMethod === method
-                    ? "bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-500/20"
-                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                {method === "Direct Bank Transfer" ? (
-                  <Building2 className="w-4 h-4" />
-                ) : (
-                  <DollarSign className="w-4 h-4" />
-                )}
-                <span>{method}</span>
-              </button>
-            )
-          )}
-        </div>
-
-        {/* Details Box per Method */}
-        <div className="p-4 sm:p-6 bg-slate-50/80 rounded-2xl border border-slate-200 space-y-4">
-          {selectedMethod === "USDT (TRC-20)" && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="text-xs font-bold text-emerald-800">
-                  Network: TRON (TRC-20) Only
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase">
-                  Official USDT TRC-20 Deposit Address
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={cryptoWallets.usdtTrc20}
-                    className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-mono text-slate-800 select-all"
-                  />
-                  <button
-                    onClick={() => handleCopy(cryptoWallets.usdtTrc20, "usdt")}
-                    className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                  >
-                    {copiedField === "usdt" ? (
-                      <>
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
-                <span>
-                  Send only <strong>USDT TRC-20</strong> to this address. Sending via ERC-20, BEP-20, or any other chain will result in permanent loss.
-                </span>
-              </div>
-            </div>
-          )}
-
-          {selectedMethod === "Bitcoin (BTC)" && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-500" />
-                <span className="text-xs font-bold text-amber-800">
-                  Network: Bitcoin Native (BTC)
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase">
-                  Official Bitcoin (BTC) Deposit Address
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={cryptoWallets.btcAddress}
-                    className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-mono text-slate-800 select-all"
-                  />
-                  <button
-                    onClick={() => handleCopy(cryptoWallets.btcAddress, "btc")}
-                    className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                  >
-                    {copiedField === "btc" ? (
-                      <>
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
-                <span>Send only native <strong>Bitcoin (BTC)</strong>. Usually confirms after 1-2 block confirmations.</span>
-              </div>
-            </div>
-          )}
-
-          {selectedMethod === "Direct Bank Transfer" && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-blue-500" />
-                <span className="text-xs font-bold text-blue-800">
-                  Instant Nigerian Bank Transfer (NGN)
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <div className="p-3 bg-white rounded-xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">Bank Name</div>
-                  <div className="text-sm font-bold text-slate-900 mt-0.5">{cryptoWallets.bankName}</div>
-                </div>
-
-                <div className="p-3 bg-white rounded-xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">Account Number</div>
-                  <div className="flex items-center justify-between mt-0.5">
-                    <span className="text-sm font-mono font-bold text-blue-600">{cryptoWallets.accountNumber}</span>
-                    <button
-                      onClick={() => handleCopy(cryptoWallets.accountNumber, "bank-num")}
-                      className="text-xs font-bold text-slate-500 hover:text-blue-600"
-                    >
-                      {copiedField === "bank-num" ? "Copied" : "Copy"}
-                    </button>
+          {/* HOW IT WORKS */}
+          <Card title="How deposits work">
+            <ol className="space-y-4">
+              {[
+                ["Choose a method", "USDT, Bitcoin or a bank transfer — whatever is easiest for you."],
+                ["Send the payment", "Use the exact details shown. Double-check the network for crypto."],
+                ["Submit the reference", "We verify it and credit your wallet, usually within 5–15 minutes."],
+              ].map(([title, text], i) => (
+                <li key={title} className="flex gap-3">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold text-slate-600">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <div className="text-sm font-medium text-slate-900">{title}</div>
+                    <p className="mt-0.5 text-sm text-slate-500">{text}</p>
                   </div>
-                </div>
-
-                <div className="p-3 bg-white rounded-xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">Account Name</div>
-                  <div className="text-sm font-bold text-slate-900 mt-0.5">{cryptoWallets.accountName}</div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 4. SUBMIT DEPOSIT PROOF FORM */}
-        <form onSubmit={handleSubmitDepositProof} className="pt-4 border-t border-slate-200 space-y-4">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-black text-slate-900">
-              Submit Payment Proof / Hash for Verification
-            </h4>
-            <span className="text-xs text-slate-400">* Required for wallet credit</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Your Email Address
-              </label>
-              <input
-                type="email"
-                required
-                readOnly
-                value={customerEmail}
-                onChange={(e) => setCustomerEmail(e.target.value)}
-                placeholder="user@example.com"
-                title="Deposits are credited to the account you are signed in with"
-                className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-600 focus:outline-none cursor-not-allowed"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Deposit Amount (NGN ₦)
-              </label>
-              <input
-                type="number"
-                required
-                min={settings.minDepositNGN || 1}
-                value={depositAmountNGN}
-                onChange={(e) => setDepositAmountNGN(parseFloat(e.target.value) || 0)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold"
-              />
-              <span className="text-[11px] text-slate-400 mt-1 block">
-                ≈ ${(depositAmountNGN / USD_RATE).toFixed(2)} USD
-                {settings.minDepositNGN > 0 && ` • Minimum ₦${settings.minDepositNGN.toLocaleString()}`}
-              </span>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Transaction Hash / Reference Number
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Paste the Blockchain TxHash or Bank Reference code here..."
-                value={txHash}
-                onChange={(e) => setTxHash(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-              />
-            </div>
-          </div>
-
-          {formError && (
-            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs sm:text-sm font-bold flex items-center gap-2.5 animate-in fade-in duration-200">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>{formError}</span>
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-60"
-            >
-              <Send className="w-4 h-4" />
-              <span>{submitting ? "Submitting..." : "Submit Proof for Admin Verification"}</span>
-            </button>
-          </div>
-
-          {submitSuccess && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs sm:text-sm font-bold flex items-center gap-2.5 animate-in fade-in duration-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Deposit submitted successfully! Admin will verify and credit your balance within 5-15 mins.</span>
-            </div>
-          )}
-        </form>
-      </div>
-
-      {/* 5. DEPOSIT HISTORY TABLE */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">
-              Deposit & Funding Records
-            </h3>
-            <p className="text-xs text-slate-500">
-              Track the verification status of your incoming funds.
-            </p>
-          </div>
-          <span className="text-xs font-bold text-slate-500">
-            Total {deposits.length} Records
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[580px]">
-            <thead>
-              <tr className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                <th className="py-3 px-4 sm:px-6">Deposit ID</th>
-                <th className="py-3 px-4 sm:px-6">Method</th>
-                <th className="py-3 px-4 sm:px-6">Amount ({currency})</th>
-                <th className="py-3 px-4 sm:px-6">Tx Hash / Ref</th>
-                <th className="py-3 px-4 sm:px-6">Time</th>
-                <th className="py-3 px-4 sm:px-6 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-              {loading && deposits.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-xs text-slate-400">Loading deposit records...</td>
-                </tr>
-              )}
-              {!loading && deposits.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-xs text-slate-500">
-                    No deposits yet. Fund your wallet using one of the methods above.
-                  </td>
-                </tr>
-              )}
-              {deposits.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3 px-4 sm:px-6 font-mono font-bold text-blue-600">
-                    {item.id}
-                  </td>
-                  <td className="py-3 px-4 sm:px-6 font-semibold text-slate-900">
-                    {item.method}
-                  </td>
-                  <td className="py-3 px-4 sm:px-6 font-bold text-slate-900">
-                    {formatPrice(item.amountNGN, item.amountUSD)}
-                  </td>
-                  <td className="py-3 px-4 sm:px-6 font-mono text-xs text-slate-500 truncate max-w-[150px]">
-                    {item.txHash}
-                  </td>
-                  <td className="py-3 px-4 sm:px-6 text-slate-500 text-xs">
-                    {timeAgo(item.createdAt)}
-                    {item.status === "Rejected" && item.adminNote && (
-                      <span className="block text-[10px] text-rose-500 font-semibold">Note: {item.adminNote}</span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4 sm:px-6 text-right">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
-                        item.status === "Approved"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : item.status === "Pending"
-                          ? "bg-amber-50 text-amber-700 border border-amber-200"
-                          : "bg-rose-50 text-rose-700 border border-rose-200"
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          item.status === "Approved"
-                            ? "bg-emerald-500"
-                            : item.status === "Pending"
-                            ? "bg-amber-500"
-                            : "bg-rose-500"
-                        }`}
-                      />
-                      <span>{item.status}</span>
-                    </span>
-                  </td>
-                </tr>
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ol>
+          </Card>
         </div>
       </div>
+
+      {/* HISTORY */}
+      <Card
+        title="Deposit history"
+        actions={<span className="text-sm text-slate-500">{deposits.length} total</span>}
+        bodyClassName=""
+      >
+        {loading && !data ? (
+          <div className="px-5 py-12 text-center text-sm text-slate-400">Loading...</div>
+        ) : deposits.length === 0 ? (
+          <EmptyState icon={ReceiptText} title="No deposits yet" description="Your top-ups and their status appear here." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-medium text-slate-500">
+                <tr>
+                  <th className="px-5 py-2.5 font-medium">Deposit</th>
+                  <th className="px-5 py-2.5 font-medium">Method</th>
+                  <th className="px-5 py-2.5 font-medium">Reference</th>
+                  <th className="px-5 py-2.5 text-right font-medium">Amount</th>
+                  <th className="px-5 py-2.5 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {deposits.map((d) => (
+                  <tr key={d.id} className="align-top hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-5 py-3">
+                      <div className="font-mono font-semibold text-slate-900">{d.id}</div>
+                      <div className="text-xs text-slate-500">{formatDateTime(d.createdAt)}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-slate-600">{d.method}</td>
+                    <td className="w-full max-w-0 px-5 py-3">
+                      <div className="truncate font-mono text-[13px] text-slate-600" title={d.txHash}>
+                        {d.txHash}
+                      </div>
+                      {d.status === "Rejected" && d.adminNote && (
+                        <div className="mt-1 text-xs text-rose-600">{d.adminNote}</div>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums text-slate-900">
+                      {formatPrice(d.amountNGN, d.amountUSD)}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3">
+                      <Badge tone={DEPOSIT_TONE[d.status] ?? "slate"}>{d.status}</Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

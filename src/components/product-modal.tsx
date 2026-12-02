@@ -22,6 +22,7 @@ import {
   Clock,
   Key,
   ArrowRight,
+  Zap,
 } from "lucide-react";
 
 interface ProductModalProps {
@@ -157,7 +158,7 @@ function ProductModalBody({
                 <CheckCircle2 className="w-8 h-8" />
               </div>
               <span className="inline-block text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
-                ⚡ Instant 0-Second Auto Delivery
+                <Zap className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />Instant Auto Delivery
               </span>
               <h2 className="text-2xl font-black text-slate-900 tracking-tight">
                 Order Successful!
@@ -246,9 +247,20 @@ function ProductModalBody({
             {/* HEADER */}
             <div className="p-6 bg-slate-50/90 border-b border-slate-200 flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-sm ${product.brandColor} shadow-xs shrink-0`}>
-                  {product.brandLogoText}
-                </div>
+                {product.brandLogoUrl ? (
+                  <div className="w-11 h-11 rounded-xl flex items-center justify-center overflow-hidden border border-slate-200 bg-white p-1 shadow-xs shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={product.brandLogoUrl}
+                      alt={product.brand || "Brand logo"}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-sm ${product.brandColor} shadow-xs shrink-0`}>
+                    {product.brandLogoText}
+                  </div>
+                )}
                 <div>
                   <span className="text-xs font-semibold text-blue-600 uppercase tracking-wider">
                     {product.categoryLabel}
@@ -289,7 +301,8 @@ function ProductModalBody({
                     onClick={onClose}
                     className="inline-flex items-center gap-1.5 font-bold text-rose-700 hover:underline pt-1"
                   >
-                    <span>Go to Wallet & Fund Account →</span>
+                    <span>Go to Wallet & Fund Account</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
               )}
@@ -417,8 +430,8 @@ function ProductModalBody({
                   {isProcessing
                     ? "Processing..."
                     : user
-                    ? "Pay with Wallet Balance"
-                    : "Login to Pay with Wallet"}
+                      ? "Pay with Wallet Balance"
+                      : "Login to Pay with Wallet"}
                 </span>
               </button>
             </div>

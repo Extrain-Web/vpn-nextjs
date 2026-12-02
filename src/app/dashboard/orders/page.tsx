@@ -1,244 +1,184 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { Clock, LifeBuoy, PackageOpen, Search, ShieldOff, Store, Undo2 } from "lucide-react";
 import { useCurrency } from "@/context/currency-context";
 import { useSite } from "@/context/site-context";
 import { useApi } from "@/hooks/use-api";
-import { timeAgo } from "@/lib/format";
-import type { Order } from "@/lib/types";
-import {
-  Search,
-  Key,
-  Copy,
-  CheckCircle2,
-  Clock,
-  ShoppingBag,
-  LifeBuoy,
-} from "lucide-react";
+import { formatDateTime, warrantyState } from "@/lib/format";
+import Pagination, { usePaged } from "@/components/pagination";
+import CredentialList from "@/components/dashboard/credential-list";
+import { EmptyState, Notice, OrderStatusBadge, PageHeader, btnPrimary, inputCls } from "@/components/ui";
+import type { Order, OrderStatus } from "@/lib/types";
+
+const PER_PAGE = 10;
+type Tab = "ALL" | OrderStatus;
 
 export default function CustomerDashboardOrdersPage() {
-  const { formatPrice, formatSecondary } = useCurrency();
+  const { formatPrice } = useCurrency();
   const { settings } = useSite();
   const { data, loading, error } = useApi<{ orders: Order[] }>("/api/account/orders");
-  const orders = data?.orders ?? [];
+  const orders = useMemo(() => data?.orders ?? [], [data]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const warranty = `${settings.warrantyDurationHours}-Hour`;
+  const [tab, setTab] = useState<Tab>("ALL");
 
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(id);
-    setTimeout(() => setCopiedKey(null), 2500);
-  };
-
-  const filteredOrders = orders.filter((order) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      order.id.toLowerCase().includes(q) ||
-      order.productName.toLowerCase().includes(q) ||
-      order.customerEmail.toLowerCase().includes(q)
+  const filtered = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return orders.filter(
+      (o) =>
+        (tab === "ALL" || o.status === tab) &&
+        (!q || o.id.toLowerCase().includes(q) || o.productName.toLowerCase().includes(q))
     );
-  });
+  }, [orders, tab, searchQuery]);
+  const { page, setPage, totalPages, pageItems } = usePaged(filtered, PER_PAGE, `${tab}|${searchQuery}`);
+
+  // Only show the status tabs that actually have orders
+  const tabs: Tab[] = ["ALL", ...(["Delivered", "Replaced", "Refunded"] as const).filter((s) => orders.some((o) => o.status === s))];
+  const countOf = (t: Tab) => (t === "ALL" ? orders.length : orders.filter((o) => o.status === t).length);
 
   return (
-    <div className="space-y-6 w-full pb-8">
-      {/* 1. TOP HEADER & SEARCH BAR */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold mb-1">
-            <Key className="w-3.5 h-3.5" />
-            <span>Customer Credentials Vault</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            My Purchased Products & Logins
-          </h1>
-          <p className="text-sm text-slate-500 max-w-2xl mt-1">
-            Access delivered VPN credentials, copy account details, and monitor your {warranty.toLowerCase()} warranty guarantee.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <Link
-            href="/products"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all active:scale-95"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Shop More Products</span>
+    <div className="w-full space-y-6 pb-10">
+      <PageHeader
+        title="Orders"
+        description="Every purchase and the logins delivered to you."
+        actions={
+          <Link href="/products" className={btnPrimary}>
+            <Store className="h-4 w-4" />
+            Shop products
           </Link>
-        </div>
-      </div>
+        }
+      />
 
-      {/* 2. SEARCH & COUNTER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {error && <Notice kind="error">{error}</Notice>}
+
+      {/* TOOLBAR */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {tabs.length > 1 ? (
+          <div className="flex gap-1 overflow-x-auto rounded-md border border-slate-200 bg-white p-1">
+            {tabs.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                  tab === t ? "bg-slate-100 text-slate-900" : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {t === "ALL" ? "All" : t}
+                <span className="text-xs tabular-nums text-slate-400">{countOf(t)}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="text-sm text-slate-500">
+            {data ? `${orders.length} order${orders.length === 1 ? "" : "s"}` : ""}
+          </span>
+        )}
+        <div className="relative sm:w-80">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by Order ID or Product name..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
+            placeholder="Search order ID or product..."
+            className={`${inputCls} pl-9`}
           />
-        </div>
-        <div className="text-xs font-bold text-slate-500">
-          Showing <span className="text-slate-900 font-extrabold">{filteredOrders.length}</span> orders
         </div>
       </div>
 
-      {/* 3. ORDERS LIST */}
-      {error && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-bold">{error}</div>
-      )}
-      {loading && orders.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-400">
+      {/* LIST */}
+      {loading && !data ? (
+        <div className="rounded-lg border border-slate-200 bg-white px-5 py-14 text-center text-sm text-slate-400">
           Loading your orders...
         </div>
-      ) : filteredOrders.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mx-auto">
-            <Search className="w-6 h-6" />
-          </div>
-          <h3 className="text-base font-bold text-slate-900">No Orders Found</h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            {orders.length === 0
-              ? "You haven't purchased anything yet. Browse our catalog to get started."
-              : "No orders match your search query. Try searching for a different keyword or browse our catalog."}
-          </p>
-          <Link
-            href="/products"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-colors"
-          >
-            <span>Browse Products</span>
-          </Link>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-lg border border-slate-200 bg-white">
+          {orders.length === 0 ? (
+            <EmptyState
+              icon={PackageOpen}
+              title="No orders yet"
+              description="When you buy an account, its login details show up here instantly."
+              action={
+                <Link href="/products" className={btnPrimary}>
+                  Browse products
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState icon={Search} title="No matching orders" description="Try a different order ID or product name." />
+          )}
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredOrders.map((order) => (
-            <div
+          {pageItems.map((order) => (
+            <OrderCard
               key={order.id}
-              className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden hover:border-slate-300 transition-all"
-            >
-              {/* Order Header */}
-              <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
-                <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                  <span className="font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg">
-                    {order.id}
-                  </span>
-                  <span className="text-slate-500">Placed {timeAgo(order.createdAt)}</span>
-                  <span className="text-slate-300">•</span>
-                  <span className="text-slate-500">Paid via {order.paymentMethod}</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                      order.status === "Delivered"
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                        : order.status === "Refunded"
-                        ? "bg-rose-50 text-rose-700 border border-rose-200"
-                        : "bg-blue-50 text-blue-700 border border-blue-200"
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        order.status === "Delivered"
-                          ? "bg-emerald-500"
-                          : order.status === "Refunded"
-                          ? "bg-rose-500"
-                          : "bg-blue-500"
-                      }`}
-                    />
-                    <span>{order.status}</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Order Body */}
-              <div className="p-4 sm:p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-base sm:text-lg font-black text-slate-900">
-                      {order.productName}
-                    </h3>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      Quantity: {order.quantity} item(s)
-                    </div>
-                  </div>
-
-                  <div className="text-right">
-                    <div className="text-lg font-black text-slate-900">
-                      {formatPrice(order.totalNGN, order.totalUSD)}
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      ({formatSecondary(order.totalNGN, order.totalUSD)})
-                    </div>
-                  </div>
-                </div>
-
-                {/* Delivered Credentials Box */}
-                {order.credentials && order.credentials.length > 0 && (
-                  <div className="bg-slate-900 rounded-2xl p-4 sm:p-5 text-white space-y-2.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider">
-                      <div className="flex items-center gap-2">
-                        <Key className="w-4 h-4 text-blue-400" />
-                        <span>Delivered Credentials ({order.credentials.length})</span>
-                      </div>
-                      <span className="text-emerald-400 font-semibold normal-case text-[11px]">Instant Access</span>
-                    </div>
-
-                    <div className="space-y-2">
-                      {order.credentials.map((cred, cIdx) => {
-                        const copyId = `${order.id}-${cIdx}`;
-                        return (
-                          <div
-                            key={cIdx}
-                            className="flex items-center justify-between gap-3 p-3 bg-slate-800/90 rounded-xl border border-slate-700 font-mono text-xs sm:text-sm"
-                          >
-                            <span className="text-emerald-400 select-all truncate">{cred}</span>
-                            <button
-                              onClick={() => handleCopy(cred, copyId)}
-                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-sans font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                            >
-                              {copiedKey === copyId ? (
-                                <>
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
-                                  <span>Copied</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3.5 h-3.5" />
-                                  <span>Copy</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Order Footer Warranty Info */}
-                <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2 text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl font-medium">
-                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>{warranty} Replacement Warranty Guaranteed</span>
-                  </div>
-
-                  <Link
-                    href={`/dashboard/support?orderId=${encodeURIComponent(order.id)}`}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors"
-                  >
-                    <LifeBuoy className="w-3.5 h-3.5" />
-                    <span>Issue with Account? Request {warranty} Replacement</span>
-                  </Link>
-                </div>
-              </div>
-            </div>
+              order={order}
+              total={formatPrice(order.totalNGN, order.totalUSD)}
+              warrantyHours={settings.warrantyDurationHours}
+            />
           ))}
+          <Pagination page={page} totalPages={totalPages} onChange={setPage} />
         </div>
       )}
     </div>
+  );
+}
+
+function OrderCard({ order, total, warrantyHours }: { order: Order; total: string; warrantyHours: number }) {
+  const warranty = warrantyState(order.createdAt, warrantyHours);
+  const supportHref = `/dashboard/support?orderId=${encodeURIComponent(order.id)}`;
+
+  return (
+    <article className="rounded-lg border border-slate-200 bg-white shadow-xs">
+      <header className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="font-semibold text-slate-900">{order.productName}</h2>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
+            <span className="font-mono font-medium text-slate-700">{order.id}</span>
+            <span className="text-slate-300">·</span>
+            <span>{formatDateTime(order.createdAt)}</span>
+            <span className="text-slate-300">·</span>
+            <span>Qty {order.quantity}</span>
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
+          <span className="text-base font-bold tabular-nums text-slate-900">{total}</span>
+          <OrderStatusBadge status={order.status} />
+        </div>
+      </header>
+
+      <div className="px-5 py-4">
+        {order.status === "Refunded" ? (
+          <p className="flex items-center gap-2 text-sm text-slate-500">
+            <Undo2 className="h-4 w-4 text-slate-400" />
+            This order was refunded to your wallet.
+          </p>
+        ) : (
+          <CredentialList items={order.credentials} />
+        )}
+      </div>
+
+      {order.status !== "Refunded" && (
+        <footer className="flex flex-col gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+          {warranty.active ? (
+            <span className="flex items-center gap-2 text-emerald-700">
+              <Clock className="h-4 w-4" />
+              Replacement warranty active · {warranty.left} left
+            </span>
+          ) : (
+            <span className="flex items-center gap-2 text-slate-500">
+              <ShieldOff className="h-4 w-4 text-slate-400" />
+              Replacement warranty ended
+            </span>
+          )}
+          <Link href={supportHref} className="inline-flex items-center gap-1.5 font-medium text-blue-600 hover:text-blue-700">
+            <LifeBuoy className="h-4 w-4" />
+            Report a problem
+          </Link>
+        </footer>
+      )}
+    </article>
   );
 }
